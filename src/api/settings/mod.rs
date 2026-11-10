@@ -6,6 +6,8 @@ mod profile;
 
 /// Shared connection, IP, proxy, and common NetworkManager settings sections.
 pub mod common;
+/// Wi-Fi and wireless-security connection settings.
+pub mod wifi;
 
 /// Errors produced while parsing or serializing typed settings.
 pub mod error;
