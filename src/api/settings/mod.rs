@@ -21,6 +21,8 @@ pub mod ethernet;
 pub mod mobile;
 /// VLAN connection settings.
 pub mod vlan;
+/// Generic VPN and OpenVPN settings.
+pub mod vpn;
 
 /// Errors produced while parsing or serializing typed settings.
 pub mod error;
@@ -33,6 +35,7 @@ pub use bridge::{BridgeSection, BridgeSettings};
 pub use common::*;
 pub use mobile::{CdmaSection, CdmaSettings, GsmSection, GsmSettings};
 pub use vlan::{VlanProtocol, VlanSection, VlanSettings};
+pub use vpn::{OpenVpnOptions, OpenVpnSettings, VpnSection, VpnSettings};
 pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
 
 pub use ethernet::{EthernetSection, EthernetSettings};
