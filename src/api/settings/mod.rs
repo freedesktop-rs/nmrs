@@ -1,6 +1,9 @@
 #[macro_use]
 mod macros;
 
+#[macro_use]
+mod profile;
+
 /// Shared connection, IP, proxy, and common NetworkManager settings sections.
 pub mod common;
 
