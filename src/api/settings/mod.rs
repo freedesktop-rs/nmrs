@@ -13,6 +13,8 @@ pub mod wifi;
 pub mod bluetooth;
 /// Bond connection settings.
 pub mod bond;
+/// Bridge and bridge-VLAN settings.
+pub mod bridge;
 /// Ethernet connection settings.
 pub mod ethernet;
 /// VLAN connection settings.
@@ -25,6 +27,7 @@ pub use error::SettingsError;
 
 pub use bluetooth::{BluetoothSection, BluetoothSettings, BluetoothType};
 pub use bond::{BondSection, BondSettings};
+pub use bridge::{BridgeSection, BridgeSettings};
 pub use common::*;
 pub use vlan::{VlanProtocol, VlanSection, VlanSettings};
 pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
