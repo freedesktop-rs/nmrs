@@ -11,6 +11,8 @@ pub mod wifi;
 
 /// Ethernet connection settings.
 pub mod ethernet;
+/// VLAN connection settings.
+pub mod vlan;
 
 /// Errors produced while parsing or serializing typed settings.
 pub mod error;
@@ -18,6 +20,7 @@ pub mod error;
 pub use error::SettingsError;
 
 pub use common::*;
+pub use vlan::{VlanProtocol, VlanSection, VlanSettings};
 pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
 
 pub use ethernet::{EthernetSection, EthernetSettings};
