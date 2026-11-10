@@ -89,6 +89,10 @@ path = "examples/settings_inspect_ethernet_settings.rs"
 name = "settings_edit_wifi_settings"
 path = "examples/settings_edit_wifi_settings.rs"
 
+[[example]]
+name = "settings_edit_ethernet_settings"
+path = "examples/settings_edit_ethernet_settings.rs"
+
 [dev-dependencies]
 serial_test = "4.0.1"
 zbus = { version = "5.16.0", features = ["p2p"] }
