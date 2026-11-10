@@ -6,6 +6,7 @@ use crate::api::settings::error::SettingsError as ConnectionError;
 
 mod connection;
 mod ipv4;
+mod ipv6;
 mod types;
 
 pub use connection::{
@@ -14,6 +15,10 @@ pub use connection::{
 pub use ipv4::{
     DhcpDscp, Forwarding, IpV4Section, Ipv4AddressData, Ipv4RouteData, Ipv4RoutingRule, LinkLocal,
     SharedDhcpRangeV4,
+};
+pub use ipv6::{
+    AddrGenMode, DnsOptionsV6, Ip6Privacy, IpV6Section, Ipv6AddressData, Ipv6RouteData,
+    SharedDhcpRangeV6, parse_dns_v6,
 };
 pub use types::BoolWithDefault;
 
