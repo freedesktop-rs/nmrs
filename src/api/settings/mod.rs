@@ -15,3 +15,4 @@ pub mod error;
 pub use error::SettingsError;
 
 pub use common::*;
+pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
