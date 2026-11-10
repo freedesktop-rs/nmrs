@@ -9,6 +9,9 @@ pub mod common;
 /// Wi-Fi and wireless-security connection settings.
 pub mod wifi;
 
+/// Ethernet connection settings.
+pub mod ethernet;
+
 /// Errors produced while parsing or serializing typed settings.
 pub mod error;
 
