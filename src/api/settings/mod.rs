@@ -17,6 +17,8 @@ pub mod bond;
 pub mod bridge;
 /// Ethernet connection settings.
 pub mod ethernet;
+/// GSM and CDMA mobile-broadband settings.
+pub mod mobile;
 /// VLAN connection settings.
 pub mod vlan;
 
@@ -29,6 +31,7 @@ pub use bluetooth::{BluetoothSection, BluetoothSettings, BluetoothType};
 pub use bond::{BondSection, BondSettings};
 pub use bridge::{BridgeSection, BridgeSettings};
 pub use common::*;
+pub use mobile::{CdmaSection, CdmaSettings, GsmSection, GsmSettings};
 pub use vlan::{VlanProtocol, VlanSection, VlanSettings};
 pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
 
