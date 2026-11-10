@@ -440,6 +440,15 @@ pub mod models {
     pub use crate::api::models::*;
 }
 
+/// Typed, round-trippable NetworkManager saved-connection settings.
+///
+/// Parse a saved profile into strongly typed structs, mutate fields, and write
+/// a merge patch back via [`NetworkManager::update_saved_connection`]. See the
+/// module docs and [`settings::TypedSettings`].
+pub mod settings {
+    pub use crate::api::settings::*;
+}
+
 // Re-export commonly used types at crate root for convenience
 #[allow(deprecated)]
 pub use api::models::{
