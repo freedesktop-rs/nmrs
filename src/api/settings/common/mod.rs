@@ -7,6 +7,7 @@ use crate::api::settings::error::SettingsError as ConnectionError;
 mod connection;
 mod ipv4;
 mod ipv6;
+mod proxy;
 mod types;
 
 pub use connection::{
@@ -20,6 +21,7 @@ pub use ipv6::{
     AddrGenMode, DnsOptionsV6, Ip6Privacy, IpV6Section, Ipv6AddressData, Ipv6RouteData,
     SharedDhcpRangeV6, parse_dns_v6,
 };
+pub use proxy::ProxySection;
 pub use types::BoolWithDefault;
 
 // The canonical IP method enum lives in `nmrs::IpMethod`; the settings layer
