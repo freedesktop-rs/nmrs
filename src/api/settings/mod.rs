@@ -23,6 +23,8 @@ pub mod mobile;
 pub mod vlan;
 /// Generic VPN and OpenVPN settings.
 pub mod vpn;
+/// Native WireGuard connection settings.
+pub mod wireguard;
 
 /// Errors produced while parsing or serializing typed settings.
 pub mod error;
@@ -37,5 +39,6 @@ pub use mobile::{CdmaSection, CdmaSettings, GsmSection, GsmSettings};
 pub use vlan::{VlanProtocol, VlanSection, VlanSettings};
 pub use vpn::{OpenVpnOptions, OpenVpnSettings, VpnSection, VpnSettings};
 pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
+pub use wireguard::{WireGuardPeer, WireGuardSection, WireGuardSettings};
 
 pub use ethernet::{EthernetSection, EthernetSettings};
