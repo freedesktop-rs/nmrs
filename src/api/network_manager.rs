@@ -15,6 +15,7 @@ use crate::api::models::{
     MonitorHandle, Network, NetworkInfo, NetworkSnapshot, RadioState, SavedConnection,
     SavedConnectionBrief, SettingsPatch, WifiDevice, WifiSecurity, WiredDevice,
 };
+use crate::api::settings::TypedSettings;
 use crate::api::wifi_scope::WifiScope;
 use crate::core::active_connection as active_connections;
 use crate::core::airplane;
@@ -1512,6 +1513,24 @@ impl NetworkManager {
         uuid: &str,
     ) -> Result<HashMap<String, HashMap<String, OwnedValue>>> {
         saved_profiles::get_saved_connection_raw(&self.conn, uuid).await
+    }
+
+    /// Fetch and parse a saved profile into a typed [`crate::settings::TypedSettings`].
+    ///
+    /// This is the typed counterpart of [`Self::get_saved_connection_raw`]: it
+    /// downloads the raw `a{sa{sv}}` dictionary and parses it into the requested
+    /// type (for example [`crate::settings::WiFiSettings`]). To parse a profile you have
+    /// already loaded, prefer [`SavedConnection::parse_settings`], which reuses
+    /// the cached raw map and skips the extra D-Bus call.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConnectionError::SavedConnectionNotFound`] if the UUID is absent,
+    /// or [`ConnectionError::SettingsParse`] if the profile is missing a section
+    /// the requested type requires.
+    pub async fn settings<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
+        let raw = self.get_saved_connection_raw(uuid).await?;
+        T::from_raw_dict(raw)
     }
 
     /// Deletes a saved profile by UUID (`Settings.Connection.Delete`).
