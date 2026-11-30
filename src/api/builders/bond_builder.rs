@@ -114,25 +114,25 @@ impl BondBuilder {
     /// Sets the bonding mode (`mode`).
     #[must_use]
     pub fn mode(self, mode: BondMode) -> Self {
-        self.option("mode", mode.as_str())
+        self.bond_option("mode", mode.as_str())
     }
 
     /// Sets the MII link monitoring interval in milliseconds (`miimon`).
     #[must_use]
     pub fn miimon(self, interval_ms: u32) -> Self {
-        self.option("miimon", interval_ms.to_string())
+        self.bond_option("miimon", interval_ms.to_string())
     }
 
     /// Sets the preferred port interface (`primary`).
     #[must_use]
     pub fn primary(self, interface_name: impl Into<String>) -> Self {
-        self.option("primary", interface_name)
+        self.bond_option("primary", interface_name)
     }
 
     /// Sets a bonding option, e.g. `("lacp_rate", "fast")`. A later call
     /// with the same key, including [`mode`](Self::mode), replaces it.
     #[must_use]
-    pub fn option(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+    pub fn bond_option(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.options.insert(key.into(), value.into());
         self
     }
@@ -398,7 +398,7 @@ mod tests {
             .mode(BondMode::ActiveBackup)
             .miimon(100)
             .primary("eth0")
-            .option("updelay", "200")
+            .bond_option("updelay", "200")
             .build()
             .unwrap();
 
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn later_mode_setting_wins() {
         let conn = BondBuilder::new("bond0")
-            .option("mode", "balance-xor")
+            .bond_option("mode", "balance-xor")
             .mode(BondMode::Ieee8023ad)
             .build()
             .unwrap();
@@ -437,7 +437,7 @@ mod tests {
 
         let conn = BondBuilder::new("bond0")
             .mode(BondMode::Ieee8023ad)
-            .option("mode", "balance-xor")
+            .bond_option("mode", "balance-xor")
             .build()
             .unwrap();
         assert_eq!(bond_options(&conn)["mode"], "balance-xor");

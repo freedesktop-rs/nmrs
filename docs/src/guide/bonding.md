@@ -52,4 +52,4 @@ not from `build()`.
 | `mode` | `mode` (`BondMode`) |
 | `miimon` | `miimon` (ms) |
 | `primary` | `primary` (interface name) |
-| `option(key, value)` | any other bonding option, e.g. `lacp_rate` |
+| `bond_option(key, value)` | any other bonding option, e.g. `lacp_rate` |
