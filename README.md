@@ -172,7 +172,7 @@ If something is missing that you'd like to see, please file a PR or issue, addin
 - [x] VLAN profile builder and validation
 - [x] Bridge and bridge port profile builders
 - [x] Loopback device detection
-- [ ] Bond profile builder
+- [x] Bond profile builder
 - [ ] TUN/TAP profile builder
 - [ ] MACVLAN / MACsec / VRF / VXLAN profile builders
 
