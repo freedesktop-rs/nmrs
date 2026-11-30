@@ -7,6 +7,21 @@ All notable changes to the `nmrs` crate will be documented in this file.
 
 - Bonds: `BondBuilder` and `BondPortBuilder`, saved with `add_connection`, and
   `BondMode`. ([#636](https://github.com/freedesktop-rs/nmrs/pull/636))
+- `DeviceType::Bond` and `Device::is_bond()`.
+  ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+
+### Changed
+
+- Device type 10 is now `DeviceType::Bond`, not `Other(10)`. Code that matches
+  on that `Other` value needs updating. ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+
+### Fixed
+
+- The device type registry mapped bond to code 12, which is ADSL. Bond is 10, and
+  `Other(12)` no longer displays as "Bond" or reports connection type `bond`.
+  ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+- `NetworkManager::network_events` no longer keeps a signal stream, proxy and match rule alive for every access point and device NetworkManager has removed, which grew memory without bound in long-running consumers.
+  ([#635](https://github.com/freedesktop-rs/nmrs/pull/635))
 
 ## [3.5.13] - 2026-11-18
 ### Added
