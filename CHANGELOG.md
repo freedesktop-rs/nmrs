@@ -35,7 +35,7 @@ All notable changes to the `nmrs` crate will be documented in this file.
   after asking for confirmation.
   ([#604](https://github.com/freedesktop-rs/nmrs/pull/604))
 - `NetworkManager::list_bond_devices` and `BondDevice`: active bonds with their
-  state, carrier, and port interfaces. ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+  state, carrier, and port interfaces. ([#638](https://github.com/freedesktop-rs/nmrs/pull/638))
 
 ### Changed
 
