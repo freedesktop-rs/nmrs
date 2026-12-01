@@ -404,6 +404,7 @@ pub mod builders {
 /// - [`NetworkInfo`] — Detailed network information returned by `show_details`
 /// - [`WifiDevice`] — Wi-Fi-specific device summary
 /// - [`WiredDevice`] — Ethernet-specific device summary
+/// - [`BondDevice`] — Bond device with its carrier and ports
 /// - [`ActiveConnection`] — Typed active connection summary
 /// - [`NetworkSnapshot`] — Point-in-time applet state snapshot
 /// - [`NetworkEvent`] / [`SettingsChange`] — Refresh-oriented monitoring events
@@ -466,7 +467,7 @@ pub mod settings {
 pub use api::models::{
     AccessPoint, ActiveConnection, ActiveConnectionState, ActiveOtherConnection,
     ActiveVpnConnection, ActiveWifiConnection, ActiveWiredConnection, AirplaneModeState, ApMode,
-    AppletNetworkSummary, BluetoothDevice, BluetoothIdentity, BluetoothNetworkRole,
+    AppletNetworkSummary, BluetoothDevice, BluetoothIdentity, BluetoothNetworkRole, BondDevice,
     ConnectByUuidConfig, ConnectType, ConnectionError, ConnectionOptions, ConnectionStateReason,
     ConnectivityReport, ConnectivityState, Device, DeviceState, DeviceType, EapMethod, EapOptions,
     GlobalDnsConfiguration, GlobalDnsDomain, IpAddress, IpMethod, IpRoute, IpSettings,

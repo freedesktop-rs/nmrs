@@ -10,14 +10,16 @@ use zvariant::OwnedObjectPath;
 
 use crate::Result;
 use crate::api::models::{
-    BluetoothDevice, ConnectionError, Device, DeviceIdentity, DeviceState, TunMode, WiredDevice,
+    BluetoothDevice, BondDevice, ConnectionError, Device, DeviceIdentity, DeviceState, TunMode,
+    WiredDevice,
 };
+use crate::core::active_connection::is_missing_dbus_object_error;
 use crate::core::bluetooth::populate_bluez_info;
 use crate::core::connection::get_device_by_interface;
 use crate::core::state_wait::wait_for_wifi_device_ready;
 use crate::dbus::{
-    NMAccessPointProxy, NMActiveConnectionProxy, NMBluetoothProxy, NMDeviceProxy, NMProxy,
-    NMTunProxy, NMWiredProxy, NMWirelessProxy,
+    NMAccessPointProxy, NMActiveConnectionProxy, NMBluetoothProxy, NMBondProxy, NMDeviceProxy,
+    NMProxy, NMTunProxy, NMWiredProxy, NMWirelessProxy,
 };
 use crate::types::constants::device_type;
 use crate::types::device_type_registry;
@@ -392,6 +394,137 @@ pub(crate) async fn list_wired_device_details(conn: &Connection) -> Result<Vec<W
     }
 
     Ok(devices)
+}
+
+/// Lists bond devices with their MAC address, state, carrier, and ports.
+///
+/// A bond or port removed between `GetDevices` and reading it is skipped;
+/// every other D-Bus error is returned.
+pub(crate) async fn list_bond_devices(conn: &Connection) -> Result<Vec<BondDevice>> {
+    let nm = NMProxy::new(conn).await?;
+    let paths = current_device_paths(&nm).await?;
+
+    let mut bonds = Vec::new();
+    for path in paths {
+        match bond_device_for_path(conn, &nm, &path).await {
+            Ok(Some(bond)) => bonds.push(bond),
+            Ok(None) => {}
+            Err(error) if device_vanished(&nm, &path, &error).await? => {
+                debug!("device {path} vanished while it was being read");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Ok(bonds)
+}
+
+/// Reads one device as a bond; `None` when it's not a bond.
+async fn bond_device_for_path(
+    conn: &Connection,
+    nm: &NMProxy<'_>,
+    path: &OwnedObjectPath,
+) -> Result<Option<BondDevice>> {
+    let device = NMDeviceProxy::builder(conn)
+        .path(path.clone())?
+        .build()
+        .await?;
+
+    if device.device_type().await? != device_type::BOND {
+        return Ok(None);
+    }
+
+    let interface = device
+        .interface()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("failed to get interface name for bond {}", path.as_str()),
+            source: e,
+        })?;
+    let hw_address = device
+        .hw_address()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("failed to get HwAddress of bond {}", path.as_str()),
+            source: e,
+        })?;
+    let state = device.state().await?.into();
+    let port_paths = device
+        .ports()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("failed to get Ports of bond {}", path.as_str()),
+            source: e,
+        })?;
+
+    let bond = NMBondProxy::builder(conn)
+        .path(path.clone())?
+        .build()
+        .await?;
+    let carrier = bond
+        .carrier()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("failed to get Carrier of bond {}", path.as_str()),
+            source: e,
+        })?;
+
+    let mut ports = Vec::with_capacity(port_paths.len());
+    for port_path in port_paths {
+        match bond_port_interface_name(conn, &port_path).await {
+            Ok(name) => ports.push(name),
+            Err(error) if device_vanished(nm, &port_path, &error).await? => {
+                debug!("port {port_path} of bond {interface} vanished while it was being read");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Ok(Some(BondDevice {
+        path: path.to_string(),
+        interface,
+        hw_address,
+        state,
+        carrier,
+        ports,
+    }))
+}
+
+/// Reads the interface name of a bond's `Ports`.
+async fn bond_port_interface_name(conn: &Connection, path: &OwnedObjectPath) -> Result<String> {
+    let port = NMDeviceProxy::builder(conn)
+        .path(path.clone())?
+        .build()
+        .await?;
+    port.interface()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("failed to get interface name for port {}", path.as_str()),
+            source: e,
+        })
+}
+
+/// Device paths from `GetDevices`, read fresh on every call.
+async fn current_device_paths(nm: &NMProxy<'_>) -> Result<Vec<OwnedObjectPath>> {
+    nm.get_devices()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: "failed to get device paths from NetworkManager".to_string(),
+            source: e,
+        })
+}
+
+/// Whether `error` came from `path` having been removed: a missing-object
+/// D-Bus error, confirmed by `path` no longer being in `GetDevices`.
+async fn device_vanished(
+    nm: &NMProxy<'_>,
+    path: &OwnedObjectPath,
+    error: &ConnectionError,
+) -> Result<bool> {
+    if !is_missing_dbus_object_error(error) {
+        return Ok(false);
+    }
+    Ok(!current_device_paths(nm).await?.contains(path))
 }
 
 /// Returns `true` if any network device is in a transitional state
