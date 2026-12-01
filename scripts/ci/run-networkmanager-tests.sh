@@ -36,6 +36,7 @@ readonly wired_gateway="192.168.251.1"
 readonly wireguard_interface="wg-nmrs-agent"
 readonly bond_controller_interface="nmrs-bond"
 readonly bond_port_interface="nmrs-bond-port"
+readonly bond_peer_interface="nmrs-bond-peer"
 dbus_pid=""
 udev_pid=""
 networkmanager_pid=""
@@ -48,7 +49,7 @@ wpa_supplicant_pid=""
 hwsim_station_interface=""
 hwsim_sae_ap_interface=""
 wired_veth_created=false
-bond_dummy_created=false
+bond_veth_created=false
 
 stop_process() {
     local pid="$1"
@@ -72,7 +73,7 @@ cleanup() {
     if [[ "${wired_veth_created}" == true ]] && ip link show "${wired_client_interface}" >/dev/null 2>&1; then
         ip link delete "${wired_client_interface}" || true
     fi
-    if [[ "${bond_dummy_created}" == true ]] && ip link show "${bond_port_interface}" >/dev/null 2>&1; then
+    if [[ "${bond_veth_created}" == true ]] && ip link show "${bond_port_interface}" >/dev/null 2>&1; then
         ip link delete "${bond_port_interface}" || true
     fi
     stop_process "${udev_pid}"
@@ -455,7 +456,7 @@ setup_veth_network() {
 
     # Docker's eth0 stays visible but unmanaged. Only the private veth client
     # may be selected by the isolated NetworkManager wired test, and only the
-    # bond and its dummy port by the bond test.
+    # bond and its veth port by the bond test; the port's peer stays unmanaged.
     for managed_interface in \
         "${wired_client_interface}" \
         "${wireguard_interface}" \
@@ -487,11 +488,17 @@ setup_veth_network() {
 }
 
 setup_bond_port() {
+    # A bond port profile is 802-3-ethernet, which NetworkManager only matches
+    # to an Ethernet-type device (veth, not dummy). The peer is brought up
+    # so the port has a carrier through the bond.
     if ip link show "${bond_port_interface}" >/dev/null 2>&1; then
         ip link delete "${bond_port_interface}"
+    elif ip link show "${bond_peer_interface}" >/dev/null 2>&1; then
+        ip link delete "${bond_peer_interface}"
     fi
-    ip link add "${bond_port_interface}" type dummy
-    bond_dummy_created=true
+    ip link add "${bond_port_interface}" type veth peer name "${bond_peer_interface}"
+    bond_veth_created=true
+    ip link set "${bond_peer_interface}" up
     udevadm trigger --action=add --subsystem-match=net
     udevadm settle --timeout=10
 }
@@ -612,7 +619,7 @@ if [[ "${mode}" == "wifi-integration" ]]; then
     export NMRS_WIFI_SAE_PASSWORD="${hwsim_sae_password}"
 elif [[ "${mode}" == "all" || "${mode}" == "integration" ]]; then
     wait_for_managed_device "${wired_client_interface}" ethernet
-    wait_for_managed_device "${bond_port_interface}" dummy
+    wait_for_managed_device "${bond_port_interface}" ethernet
 
     export NMRS_REQUIRE_WIRED=1
     export NMRS_WIRED_INTERFACE="${wired_client_interface}"
