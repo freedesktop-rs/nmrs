@@ -1379,6 +1379,113 @@ async fn networkmanager_bond_and_port_profiles() {
     finish_after_cleanup(outcome, cleanup_failures);
 }
 
+/// Activates a bond with a dummy port from the harness and reads it back
+/// through `list_bond_devices`: not listed while only saved, then listed with
+/// its carrier and port once active.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_BOND=1 and the isolated bond harness"]
+async fn bond_device_lists_active_bond_and_port() {
+    required_capability("NMRS_REQUIRE_BOND");
+    let bond_interface = required_env("NMRS_BOND_INTERFACE");
+    let port_interface = required_env("NMRS_BOND_PORT_INTERFACE");
+    let nm = network_manager().await;
+
+    let mut bond_settings = BondBuilder::new(&bond_interface)
+        .mode(BondMode::ActiveBackup)
+        .miimon(100)
+        .autoconnect(false)
+        .build()
+        .expect("valid bond");
+
+    for family in ["ipv4", "ipv6"] {
+        bond_settings
+            .get_mut(family)
+            .unwrap_or_else(|| panic!("bond profile has no {family} section"))
+            .insert("method", Value::from("disabled"));
+    }
+    let port_settings = BondPortBuilder::new(&bond_interface, &port_interface)
+        .autoconnect(false)
+        .build()
+        .expect("valid bond port");
+    let uuid_of = |settings: &HashMap<&str, HashMap<&str, Value<'static>>>| {
+        String::try_from(settings["connection"]["uuid"].clone()).expect("builder uuid is a string")
+    };
+    let bond_uuid = uuid_of(&bond_settings);
+    let port_uuid = uuid_of(&port_settings);
+
+    let outcome = AssertUnwindSafe(async {
+        bounded(
+            "save the bond profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(bond_settings),
+        )
+        .await
+        .expect("NetworkManager rejected the bond profile");
+        bounded(
+            "save the bond port profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(port_settings),
+        )
+        .await
+        .expect("NetworkManager rejected the bond port profile");
+
+        let bonds = bounded("list inactive bonds", DBUS_TIMEOUT, nm.list_bond_devices())
+            .await
+            .expect("failed to list bond devices");
+        assert!(
+            bonds.iter().all(|bond| bond.interface != bond_interface),
+            "a saved but inactive bond was listed: {bonds:?}"
+        );
+
+        bounded(
+            "activate the bond",
+            WIFI_TIMEOUT,
+            nm.connect_by_uuid(&bond_uuid, ConnectByUuidConfig::default()),
+        )
+        .await
+        .expect("bond activation failed");
+        bounded(
+            "activate the bond port",
+            WIFI_TIMEOUT,
+            nm.connect_by_uuid(&port_uuid, ConnectByUuidConfig::default()),
+        )
+        .await
+        .expect("bond port activation failed");
+
+        let bond = bounded(
+            "wait for the bond to report its port",
+            EVENT_TIMEOUT,
+            async {
+                loop {
+                    let bonds = nm
+                        .list_bond_devices()
+                        .await
+                        .expect("failed to list bond devices");
+                    if let Some(bond) = bonds.into_iter().find(|bond| {
+                        bond.interface == bond_interface
+                            && bond.carrier
+                            && bond.ports == [port_interface.as_str()]
+                    }) {
+                        break bond;
+                    }
+                    sleep(Duration::from_millis(25)).await;
+                }
+            },
+        )
+        .await;
+        assert!(!bond.path.is_empty());
+        assert!(!bond.hw_address.is_empty());
+        assert_eq!(bond.state, DeviceState::Activated);
+    })
+    .catch_unwind()
+    .await;
+
+    let mut cleanup_failures = cleanup_saved_profile(&nm, &port_uuid).await;
+    cleanup_failures.extend(cleanup_saved_profile(&nm, &bond_uuid).await);
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
 /// Exercises a real NetworkManager-to-agent secret request while activating a
 /// native WireGuard VPN, plus registration ownership and cleanup rules.
 #[tokio::test]
