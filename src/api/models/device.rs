@@ -175,6 +175,28 @@ pub struct WiredDevice {
     pub ip6_address: Option<String>,
 }
 
+/// A bond device, returned by
+/// [`NetworkManager::list_bond_devices`](crate::NetworkManager::list_bond_devices).
+///
+/// NetworkManager creates the device when a bond profile is activated, so a
+/// saved but inactive bond does not appear.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct BondDevice {
+    /// D-Bus object path of the device.
+    pub path: String,
+    /// Interface name (e.g. `"bond0"`).
+    pub interface: String,
+    /// Current MAC address.
+    pub hw_address: String,
+    /// Current device state.
+    pub state: DeviceState,
+    /// Whether the bond has carrier.
+    pub carrier: bool,
+    /// Interface names of the ports attached to the bond.
+    pub ports: Vec<String>,
+}
+
 /// Represents the hardware identity of a network device.
 ///
 /// Contains MAC addresses that uniquely identify the device. The permanent

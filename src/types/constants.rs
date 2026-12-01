@@ -10,6 +10,8 @@ pub mod device_type {
     pub const BLUETOOTH: u32 = 5;
     /// Mobile broadband / WWAN modem device.
     pub const MODEM: u32 = 8;
+    /// Bond controller device.
+    pub const BOND: u32 = 10;
     /// TUN/TAP virtual device.
     pub const TUN: u32 = 16;
     /// Virtual Ethernet pair device.

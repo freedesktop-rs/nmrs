@@ -11,9 +11,9 @@ use crate::api::models::snapshot::{
     saved_wifi_profiles as filter_saved_wifi_profiles,
 };
 use crate::api::models::{
-    ActiveConnection, AirplaneModeState, ConnectionError, Device, GlobalDnsConfiguration,
-    MonitorHandle, Network, NetworkInfo, NetworkSnapshot, RadioState, SavedConnection,
-    SavedConnectionBrief, SettingsPatch, WifiDevice, WifiSecurity, WiredDevice,
+    ActiveConnection, AirplaneModeState, BondDevice, ConnectionError, Device,
+    GlobalDnsConfiguration, MonitorHandle, Network, NetworkInfo, NetworkSnapshot, RadioState,
+    SavedConnection, SavedConnectionBrief, SettingsPatch, WifiDevice, WifiSecurity, WiredDevice,
 };
 use crate::api::settings::TypedSettings;
 use crate::api::wifi_scope::WifiScope;
@@ -32,8 +32,8 @@ use crate::core::custom_connection::{
     add_connection as add_connection_profile,
 };
 use crate::core::device::{
-    is_connecting, list_bluetooth_devices, list_devices, list_wired_device_details,
-    set_device_autoconnect, set_device_managed, wait_for_wifi_ready,
+    is_connecting, list_bluetooth_devices, list_bond_devices, list_devices,
+    list_wired_device_details, set_device_autoconnect, set_device_managed, wait_for_wifi_ready,
 };
 use crate::core::saved_connection as saved_profiles;
 use crate::core::scan::{current_network, list_access_points, list_networks, scan_networks};
@@ -450,6 +450,26 @@ impl NetworkManager {
     /// assigned IP addresses when connected.
     pub async fn list_wired_device_details(&self) -> Result<Vec<WiredDevice>> {
         list_wired_device_details(&self.conn).await
+    }
+
+    /// Lists bond devices with their carrier and port interface names.
+    ///
+    /// Only active bonds have a device; a saved bond profile that is not
+    /// activated is not listed.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// # async fn example() -> nmrs::Result<()> {
+    /// let nm = nmrs::NetworkManager::new().await?;
+    /// for bond in nm.list_bond_devices().await? {
+    ///     println!("{} carrier={} ports={:?}", bond.interface, bond.carrier, bond.ports);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn list_bond_devices(&self) -> Result<Vec<BondDevice>> {
+        list_bond_devices(&self.conn).await
     }
 
     /// Lists active NetworkManager connections classified for UI rendering.
