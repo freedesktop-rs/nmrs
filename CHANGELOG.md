@@ -34,6 +34,8 @@ All notable changes to the `nmrs` crate will be documented in this file.
   `settings_edit_wifi_settings` and `settings_edit_ethernet_settings` edit one
   after asking for confirmation.
   ([#604](https://github.com/freedesktop-rs/nmrs/pull/604))
+- `NetworkManager::list_bond_devices` and `BondDevice`: active bonds with their
+  state, carrier, and port interfaces. ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
 
 ### Changed
 

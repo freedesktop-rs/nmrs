@@ -53,3 +53,25 @@ not from `build()`.
 | `miimon` | `miimon` (ms) |
 | `primary` | `primary` (interface name) |
 | `bond_option(key, value)` | any other bonding option, e.g. `lacp_rate` |
+
+## Listing bonds
+
+`list_bond_devices()` returns each active bond with its state, carrier, and
+port interface names. NetworkManager creates the bond device on activation,
+so a saved bond that is not active is not listed.
+
+```rust,no_run
+use nmrs::NetworkManager;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let nm = NetworkManager::new().await?;
+    for bond in nm.list_bond_devices().await? {
+        println!(
+            "{} {:?} carrier={} ports={:?}",
+            bond.interface, bond.state, bond.carrier, bond.ports
+        );
+    }
+    Ok(())
+}
+```

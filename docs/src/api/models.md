@@ -161,6 +161,21 @@ pub struct WiredDevice {
 }
 ```
 
+### BondDevice
+
+An active bond discovered by `list_bond_devices()`.
+
+```rust
+pub struct BondDevice {
+    pub path: String,
+    pub interface: String,                  // e.g. "bond0"
+    pub hw_address: String,
+    pub state: DeviceState,
+    pub carrier: bool,
+    pub ports: Vec<String>,                 // port interface names
+}
+```
+
 ### WifiScope
 
 Per-interface operations scope returned by `nm.wifi("wlan1")`.
