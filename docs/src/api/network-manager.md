@@ -176,6 +176,7 @@ devices that NetworkManager reports as `veth`.
 | `list_wireless_devices()` | `Result<Vec<Device>>` | List Wi-Fi devices |
 | `list_wired_devices()` | `Result<Vec<Device>>` | List Ethernet devices |
 | `list_wired_device_details()` | `Result<Vec<WiredDevice>>` | List Ethernet devices with link speed, active connection id, and IPs |
+| `list_bond_devices()` | `Result<Vec<BondDevice>>` | List active bonds with carrier and port interfaces |
 | `get_device_by_interface(name)` | `Result<OwnedObjectPath>` | Find device by interface name |
 | `set_device_autoconnect(name, bool)` | `Result<()>` | Allow or prevent automatic connection activation on one device |
 | `set_device_managed(name, bool)` | `Result<()>` | Temporarily make NetworkManager manage or ignore one device |
