@@ -1379,7 +1379,7 @@ async fn networkmanager_bond_and_port_profiles() {
     finish_after_cleanup(outcome, cleanup_failures);
 }
 
-/// Activates a bond with a dummy port from the harness and reads it back
+/// Activates a bond with a veth port from the harness and reads it back
 /// through `list_bond_devices`: not listed while only saved, then listed with
 /// its carrier and port once active.
 #[tokio::test]
