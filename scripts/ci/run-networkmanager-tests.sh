@@ -400,6 +400,8 @@ setup_hwsim_access_point() {
 }
 
 setup_veth_network() {
+    local managed_interface unmanaged_devices="*"
+
     # The pair normally disappears with its container namespace. Remove a
     # stale pair defensively for interactive/reused-container runs.
     if ip link show "${wired_client_interface}" >/dev/null 2>&1; then
@@ -447,6 +449,11 @@ setup_veth_network() {
 
     # Docker's eth0 stays visible but unmanaged. Only the private veth client
     # may be selected by the isolated NetworkManager wired test.
+    for managed_interface in \
+        "${wired_client_interface}" \
+        "${wireguard_interface}"; do
+        unmanaged_devices+=",except:interface-name:${managed_interface}"
+    done
     printf '%s\n' \
         '[main]' \
         'plugins=keyfile' \
@@ -455,7 +462,7 @@ setup_veth_network() {
         'dhcp=internal' \
         '' \
         '[keyfile]' \
-        "unmanaged-devices=*,except:interface-name:${wired_client_interface},except:interface-name:${wireguard_interface}" \
+        "unmanaged-devices=${unmanaged_devices}" \
         '' \
         '[device-veth-client]' \
         "match-device=interface-name:=${wired_client_interface}" \
@@ -464,6 +471,31 @@ setup_veth_network() {
         '[device-wireguard]' \
         "match-device=interface-name:=${wireguard_interface}" \
         'managed=1' >"${networkmanager_config}"
+}
+
+wait_for_managed_device() {
+    local interface="$1" device_type="$2" device_state=""
+
+    nmcli device set "${interface}" managed yes
+
+    for _ in $(seq 1 30); do
+        device_state="$(
+            nmcli --terse --fields DEVICE,TYPE,STATE device status |
+                awk -F: -v interface="${interface}" -v device_type="${device_type}" \
+                    '$1 == interface && $2 == device_type { print $3; exit }'
+        )"
+        if [[ "${device_state}" == "disconnected" || "${device_state}" == "connected" ]]; then
+            return
+        fi
+        sleep 1
+    done
+
+    echo "NetworkManager did not make ${interface} ready" >&2
+    nmcli device status >&2 || true
+    nmcli -f GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.REASON,GENERAL.NM-MANAGED \
+        device show "${interface}" >&2 || true
+    print_networkmanager_log
+    exit 1
 }
 
 trap cleanup EXIT
@@ -555,24 +587,7 @@ if [[ "${mode}" == "wifi-integration" ]]; then
     export NMRS_EXPECT_WIFI_SAE_SSID="${hwsim_sae_ssid}"
     export NMRS_WIFI_SAE_PASSWORD="${hwsim_sae_password}"
 elif [[ "${mode}" == "all" || "${mode}" == "integration" ]]; then
-    nmcli device set "${wired_client_interface}" managed yes
-
-    for _ in $(seq 1 30); do
-        wired_state="$(nmcli --terse --fields DEVICE,TYPE,STATE device status | awk -F: -v interface="${wired_client_interface}" '$1 == interface && $2 == "ethernet" { print $3; exit }')"
-        if [[ "${wired_state}" == "disconnected" || "${wired_state}" == "connected" ]]; then
-            break
-        fi
-        sleep 1
-    done
-
-    if [[ "${wired_state:-}" != "disconnected" && "${wired_state:-}" != "connected" ]]; then
-        echo "NetworkManager did not make ${wired_client_interface} ready" >&2
-        nmcli device status >&2 || true
-        nmcli -f GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.REASON,GENERAL.NM-MANAGED \
-            device show "${wired_client_interface}" >&2 || true
-        print_networkmanager_log
-        exit 1
-    fi
+    wait_for_managed_device "${wired_client_interface}" ethernet
 
     export NMRS_REQUIRE_WIRED=1
     export NMRS_WIRED_INTERFACE="${wired_client_interface}"
