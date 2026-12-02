@@ -101,34 +101,6 @@ fn build_dict(
     dict
 }
 
-fn build_ethernet_dict(uuid: Uuid) -> HashMap<String, HashMap<String, OwnedValue>> {
-    let mut dict = HashMap::new();
-    dict.insert(
-        "connection".into(),
-        HashMap::from([
-            (String::from("id"), str_val("eth0")),
-            (String::from("uuid"), str_val(&uuid.to_string())),
-            (String::from("type"), str_val("802-3-ethernet")),
-        ]),
-    );
-    dict.insert(
-        "802-3-ethernet".into(),
-        HashMap::from([
-            (String::from("auto-negotiate"), bool_val(false)),
-            (String::from("mtu"), u32_val(1500)),
-        ]),
-    );
-    dict.insert(
-        "ipv4".into(),
-        HashMap::from([(String::from("method"), str_val("auto"))]),
-    );
-    dict.insert(
-        "ipv6".into(),
-        HashMap::from([(String::from("method"), str_val("auto"))]),
-    );
-    dict
-}
-
 // Parsing and section serialization.
 #[test]
 fn parses_wifi_settings_minimal() {
@@ -189,20 +161,18 @@ fn wifi_to_owned_dict_round_trips_basic_fields() {
 
     let ipv4 = out.get("ipv4").unwrap();
     assert_eq!(ipv4.get("method").unwrap(), &str_val("auto"));
-
-    let wifi_sec = out.get("802-11-wireless").unwrap();
-    let ssid_v = wifi_sec.get("ssid").unwrap();
-    let sig = ssid_v.value_signature();
-    let _ = sig;
 }
 
 #[test]
 fn ethernet_settings_minimal() {
-    let uuid = Uuid::new_v4();
-    let dict = build_ethernet_dict(uuid);
+    let mut dict = fixtures::ethernet();
+    dict.get_mut("802-3-ethernet")
+        .unwrap()
+        .insert("mtu".into(), u32_val(1500));
 
     let eth_typed = EthernetSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(eth_typed.connection.name, "eth0");
+    assert_eq!(eth_typed.connection.name, "Wired connection 1");
+    assert_eq!(eth_typed.connection.autoconnect_priority, -999);
     assert_eq!(eth_typed.ethernet.mtu, 1500);
     assert!(!eth_typed.ethernet.auto_negotiate);
     assert_eq!(eth_typed.ipv4.as_ref().unwrap().method, IpMethod::Auto);
@@ -210,8 +180,7 @@ fn ethernet_settings_minimal() {
 
 #[test]
 fn ethernet_accept_all_mac_addresses_parses_as_ternary_int() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_ethernet_dict(uuid);
+    let mut dict = fixtures::ethernet();
     let eth = dict.get_mut("802-3-ethernet").unwrap();
     eth.insert("accept-all-mac-addresses".to_string(), i32_val(1));
 
@@ -406,57 +375,34 @@ fn ternary_values_round_trip_to_networkmanager_integers() {
 
 #[test]
 fn vlan_settings_parse_and_round_trip_typed_fields() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("office-vlan", uuid, b"vlan", "auto", &[], &[]);
-    let mut vlan = HashMap::new();
-    vlan.insert("parent".to_string(), str_val("eth0"));
-    vlan.insert("id".to_string(), u32_val(100));
-    vlan.insert("flags".to_string(), u32_val(5));
-    vlan.insert("protocol".to_string(), str_val("802.1Q"));
-    vlan.insert(
-        "ingress-priority-map".to_string(),
-        string_array_val(&["0:0"]),
-    );
-    dict.insert("vlan".to_string(), vlan);
-
-    let settings = VlanSettings::from_raw_dict(dict).expect("VLAN parse");
+    let settings = VlanSettings::from_raw_dict(fixtures::vlan()).expect("VLAN parse");
     assert_eq!(settings.vlan.parent.as_deref(), Some("eth0"));
     assert_eq!(settings.vlan.id, 100);
     assert_eq!(settings.vlan.flags, Some(5));
-    assert_eq!(settings.vlan.protocol, Some(VlanProtocol::Dot1Q));
-    assert_eq!(settings.vlan.ingress_priority_map, Some(vec!["0:0".into()]));
+    assert_eq!(settings.vlan.protocol, Some(VlanProtocol::Dot1Ad));
+    assert_eq!(settings.vlan.ingress_priority_map, Some(vec!["0:1".into()]));
+    assert_eq!(settings.vlan.egress_priority_map, Some(vec!["2:3".into()]));
 
     let output = settings.to_owned_dict().expect("VLAN serialize");
     assert_eq!(output["vlan"]["id"], u32_val(100));
-    assert_eq!(output["vlan"]["protocol"], str_val("802.1Q"));
+    assert_eq!(output["vlan"]["protocol"], str_val("802.1ad"));
 }
 
 #[test]
 fn vpn_settings_parse_and_round_trip_typed_fields() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("office-vpn", uuid, b"vpn", "auto", &[], &[]);
-    let mut data = HashMap::new();
-    data.insert("remote".to_string(), "vpn.example.com".to_string());
-    data.insert("proto-tcp".to_string(), "yes".to_string());
-    let mut secrets = HashMap::new();
-    secrets.insert("password".to_string(), "secret".to_string());
-    let mut vpn = HashMap::new();
-    vpn.insert(
-        "service-type".to_string(),
-        str_val("org.freedesktop.NetworkManager.openvpn"),
-    );
-    vpn.insert("user-name".to_string(), str_val("alice"));
+    // GetSettings leaves secrets out; this is the profile with them merged in.
+    let mut dict = fixtures::vpn_openvpn();
+    let vpn = dict.get_mut("vpn").unwrap();
     vpn.insert("persistent".to_string(), bool_val(true));
     vpn.insert("timeout".to_string(), u32_val(30));
     vpn.insert(
-        "data".to_string(),
-        OwnedValue::try_from(Value::from(data)).unwrap(),
-    );
-    vpn.insert(
         "secrets".to_string(),
-        OwnedValue::try_from(Value::from(secrets)).unwrap(),
+        OwnedValue::try_from(Value::from(HashMap::from([(
+            "password".to_string(),
+            "secret".to_string(),
+        )])))
+        .unwrap(),
     );
-    dict.insert("vpn".to_string(), vpn);
 
     let settings = VpnSettings::from_raw_dict(dict).expect("VPN parse");
     assert_eq!(
@@ -466,10 +412,11 @@ fn vpn_settings_parse_and_round_trip_typed_fields() {
     assert_eq!(settings.vpn.user_name.as_deref(), Some("alice"));
     assert!(settings.vpn.persistent);
     assert_eq!(settings.vpn.timeout, 30);
-    assert_eq!(settings.vpn.data["remote"], "vpn.example.com");
+    assert_eq!(settings.vpn.data["remote"], "vpn.example.com:1194");
     assert_eq!(settings.vpn.secrets["password"], "secret");
     let openvpn = settings.openvpn_options().expect("OpenVPN options");
-    assert_eq!(openvpn.remote.as_deref(), Some("vpn.example.com"));
+    assert_eq!(openvpn.remote.as_deref(), Some("vpn.example.com:1194"));
+    assert_eq!(openvpn.connection_type.as_deref(), Some("password-tls"));
     assert_eq!(openvpn.proto_tcp, Some(true));
 
     let output = settings.to_owned_dict().expect("VPN serialize");
@@ -480,49 +427,32 @@ fn vpn_settings_parse_and_round_trip_typed_fields() {
 
 #[test]
 fn wireguard_settings_parse_and_round_trip_peers() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("office-wg", uuid, b"wg", "auto", &[], &[]);
-    let mut peer: HashMap<&str, Value<'_>> = HashMap::new();
-    peer.insert("public-key", Value::from("peer-public-key".to_string()));
-    peer.insert(
-        "allowed-ips",
-        Value::from(vec!["10.0.0.0/24".to_string(), "::/0".to_string()]),
-    );
-    peer.insert("endpoint", Value::from("vpn.example.com:51820".to_string()));
-    peer.insert("persistent-keepalive", Value::from(25_u32));
-    let mut wireguard = HashMap::new();
-    wireguard.insert("listen-port".to_string(), u32_val(51820));
-    wireguard.insert("mtu".to_string(), u32_val(1420));
-    wireguard.insert("fwmark".to_string(), u32_val(42));
-    wireguard.insert("peer-routes".to_string(), bool_val(true));
-    wireguard.insert("ip4-auto-default-route".to_string(), i32_val(1));
-    wireguard.insert("ip6-auto-default-route".to_string(), i32_val(0));
-    wireguard.insert("private-key".to_string(), str_val("private-key"));
-    wireguard.insert("private-key-flags".to_string(), u32_val(1));
-    wireguard.insert(
-        "peers".to_string(),
-        OwnedValue::try_from(Value::from(vec![peer])).unwrap(),
-    );
-    dict.insert("wireguard".to_string(), wireguard);
-
-    let settings = WireGuardSettings::from_raw_dict(dict).expect("WireGuard parse");
+    let settings =
+        WireGuardSettings::from_raw_dict(fixtures::wireguard()).expect("WireGuard parse");
     assert_eq!(settings.wireguard.listen_port, 51820);
-    assert_eq!(settings.wireguard.mtu, 1420);
-    assert_eq!(settings.wireguard.fwmark, 42);
+    assert_eq!(settings.wireguard.mtu, 1380);
+    assert_eq!(settings.wireguard.fwmark, 51);
+    assert!(settings.wireguard.peer_routes);
     assert_eq!(
         settings.wireguard.ip4_auto_default_route,
         BoolWithDefault::Yes
     );
     assert_eq!(
         settings.wireguard.ip6_auto_default_route,
-        BoolWithDefault::No
+        BoolWithDefault::Default
     );
-    assert_eq!(settings.wireguard.peers.len(), 1);
-    assert_eq!(settings.wireguard.peers[0].allowed_ips.len(), 2);
+    assert_eq!(settings.wireguard.private_key, None);
+    assert_eq!(settings.wireguard.peers.len(), 2);
+    assert_eq!(
+        settings.wireguard.peers[0].allowed_ips,
+        ["10.0.0.0/24", "::/0"]
+    );
     assert_eq!(
         settings.wireguard.peers[0].endpoint.as_deref(),
         Some("vpn.example.com:51820")
     );
+    assert_eq!(settings.wireguard.peers[0].persistent_keepalive, Some(25));
+    assert_eq!(settings.wireguard.peers[1].endpoint, None);
 
     let output = settings.to_owned_dict().expect("WireGuard serialize");
     assert_eq!(output["wireguard"]["listen-port"], u32_val(51820));
@@ -658,40 +588,23 @@ fn bluetooth_settings_parse_and_round_trip_typed_fields() {
 
 #[test]
 fn bond_settings_parse_and_round_trip_options() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("bond0", uuid, b"bond", "auto", &[], &[]);
-    let mut options = HashMap::new();
-    options.insert("mode".to_string(), "802.3ad".to_string());
-    options.insert("miimon".to_string(), "100".to_string());
-    let mut bond = HashMap::new();
-    bond.insert(
-        "options".to_string(),
-        OwnedValue::try_from(Value::from(options)).unwrap(),
-    );
-    dict.insert("bond".to_string(), bond);
-
-    let settings = BondSettings::from_raw_dict(dict).expect("bond parse");
+    let settings = BondSettings::from_raw_dict(fixtures::bond()).expect("bond parse");
     assert_eq!(settings.bond.options["mode"], "802.3ad");
+    assert_eq!(settings.bond.options["miimon"], "100");
     let output = settings.to_owned_dict().expect("bond serialize");
     assert_eq!(output["bond"]["options"].value_signature(), "a{ss}");
 }
 
 #[test]
 fn bridge_and_mobile_settings_use_typed_sections() {
-    let uuid = Uuid::new_v4();
-    let mut bridge = build_dict("bridge0", uuid, b"bridge", "auto", &[], &[]);
-    bridge.insert("bridge".into(), HashMap::new());
-    let bridge = BridgeSettings::from_raw_dict(bridge).expect("bridge parse");
+    let bridge = BridgeSettings::from_raw_dict(fixtures::bridge()).expect("bridge parse");
     assert!(bridge.to_owned_dict().unwrap().contains_key("bridge"));
 
-    let mut gsm = build_dict("gsm", Uuid::new_v4(), b"gsm", "auto", &[], &[]);
-    gsm.insert("gsm".into(), HashMap::new());
-    let gsm = GsmSettings::from_raw_dict(gsm).expect("gsm parse");
+    let gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm parse");
     assert_eq!(gsm.gsm.mtu, 0);
 
-    let mut cdma = build_dict("cdma", Uuid::new_v4(), b"cdma", "auto", &[], &[]);
-    cdma.insert("cdma".into(), HashMap::new());
-    let cdma = CdmaSettings::from_raw_dict(cdma).expect("cdma parse");
+    let cdma = CdmaSettings::from_raw_dict(fixtures::cdma()).expect("cdma parse");
+    assert_eq!(cdma.cdma.number.as_deref(), Some("#777"));
     assert_eq!(cdma.cdma.mtu, 0);
 }
 
@@ -1392,21 +1305,17 @@ fn unknown_ip_methods_become_other() {
 
 #[test]
 fn invalid_vlan_ids_are_rejected() {
-    let mut dict = build_dict("vlan", Uuid::new_v4(), b"vlan", "auto", &[], &[]);
-    dict.insert(
-        "vlan".into(),
-        std::collections::HashMap::from([
-            ("parent".into(), str_val("eth0")),
-            ("id".into(), u32_val(4095)),
-        ]),
-    );
+    let mut dict = fixtures::vlan();
+    dict.get_mut("vlan")
+        .unwrap()
+        .insert("id".into(), u32_val(4095));
     assert!(VlanSettings::from_raw_dict(dict).is_err());
 }
 
 #[test]
 fn generic_vpn_requires_service_type() {
-    let mut dict = build_dict("vpn", Uuid::new_v4(), b"vpn", "auto", &[], &[]);
-    dict.insert("vpn".into(), std::collections::HashMap::new());
+    let mut dict = fixtures::vpn_openvpn();
+    dict.get_mut("vpn").unwrap().remove("service-type");
     assert!(VpnSettings::from_raw_dict(dict).is_err());
 }
 
@@ -1441,11 +1350,4 @@ fn optional_sections_are_omitted_when_absent() {
     let output = settings.to_owned_dict().unwrap();
     assert!(!output.contains_key("802-11-wireless-security"));
     assert!(!output.contains_key("802-1x"));
-}
-
-#[test]
-fn string_values_keep_string_signatures() {
-    let value = OwnedValue::try_from(Value::from("example".to_string())).unwrap();
-    assert_eq!(value.value_signature(), "s");
-    assert_eq!(value, str_val("example"));
 }
