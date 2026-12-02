@@ -387,3 +387,19 @@ impl From<String> for IpMethod {
         }
     }
 }
+
+impl fmt::Display for IpMethod {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let method = match self {
+            Self::Auto => "auto",
+            Self::Dhcp => "dhcp",
+            Self::Manual => "manual",
+            Self::Disabled => "disabled",
+            Self::LinkLocal => "link-local",
+            Self::Shared => "shared",
+            Self::Ignore => "ignore",
+            Self::Other(other) => other.as_str(),
+        };
+        f.write_str(method)
+    }
+}

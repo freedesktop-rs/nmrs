@@ -9,7 +9,7 @@ use super::connection_state::*;
 use super::device::*;
 use super::error::*;
 use super::openvpn::*;
-use super::saved_connection::VpnSecretFlags;
+use super::saved_connection::{IpMethod, VpnSecretFlags};
 use super::state_reason::*;
 use super::vpn::*;
 use super::wifi::*;
@@ -1605,4 +1605,20 @@ fn device_is_bond() {
     assert!(device_with_type(DeviceType::Bond).is_bond());
     assert!(!device_with_type(DeviceType::Ethernet).is_bond());
     assert!(!device_with_type(DeviceType::Other(12)).is_bond());
+}
+
+#[test]
+fn ip_method_displays_the_string_it_parses_from() {
+    for method in [
+        "auto",
+        "dhcp",
+        "manual",
+        "disabled",
+        "link-local",
+        "shared",
+        "ignore",
+        "not-a-method",
+    ] {
+        assert_eq!(IpMethod::from(method.to_string()).to_string(), method);
+    }
 }

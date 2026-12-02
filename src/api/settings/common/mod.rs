@@ -29,22 +29,6 @@ pub use types::BoolWithDefault;
 // type.
 pub use crate::IpMethod;
 
-impl std::fmt::Display for IpMethod {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let method = match self {
-            IpMethod::Auto => "auto",
-            IpMethod::Dhcp => "dhcp",
-            IpMethod::Manual => "manual",
-            IpMethod::Disabled => "disabled",
-            IpMethod::LinkLocal => "link-local",
-            IpMethod::Shared => "shared",
-            IpMethod::Ignore => "ignore",
-            IpMethod::Other(other) => other.as_str(),
-        };
-        f.write_str(method)
-    }
-}
-
 /// Read IPv4 DNS servers from `dns-data`, falling back to NetworkManager's legacy `dns` array.
 pub fn parse_dns_v4(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, SettingsError> {
     if let Some(v) = map.get("dns-data")
