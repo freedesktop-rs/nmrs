@@ -41,6 +41,9 @@ pub struct WirelessSection {
     /// bytes.
     pub mac_address: Option<Vec<u8>>,
     /// The NetworkManager `802-11-wireless.mac-address-blacklist` property.
+    /// NetworkManager renamed it to `mac-address-denylist`, but the daemon
+    /// still returns the list under this key only, and ignores the new key
+    /// in an update that does not carry this one as well.
     pub mac_address_blacklist: Vec<String>,
     /// The NetworkManager `802-11-wireless.mac-address-randomization` property.
     pub mac_address_randomization: MacAddressRandomization,
