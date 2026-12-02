@@ -80,15 +80,33 @@ pub(crate) fn sections_to_owned(
         .collect()
 }
 
+/// Defines the profile type for one connection type: the shared `connection`,
+/// `proxy`, `ipv4` and `ipv6` sections, the section the type is named after,
+/// and any optional sections that can accompany it.
 macro_rules! define_typed_profile {
-    ($name:ident, $section_type:ty, $field:ident, $section_name:literal) => {
+    (
+        $(#[$meta:meta])*
+        $name:ident {
+            $(#[$field_meta:meta])*
+            $field:ident: $section_type:ty = $section_name:literal
+            $(,
+                $(#[$extra_meta:meta])*
+                $extra:ident: Option<$extra_type:ty> = $extra_name:literal
+            )*
+            $(,)?
+        }
+    ) => {
+        $(#[$meta])*
         #[derive(Debug, Clone)]
-        #[doc = concat!("Editable typed settings for the NetworkManager `", $section_name, "` profile.")]
         pub struct $name {
             /// Shared connection metadata.
             pub connection: $crate::api::settings::common::ConnectionSection,
-            #[doc = concat!("The `", $section_name, "` section.")]
+            $(#[$field_meta])*
             pub $field: $section_type,
+            $(
+                $(#[$extra_meta])*
+                pub $extra: Option<$extra_type>,
+            )*
             /// Optional proxy settings.
             pub proxy: Option<$crate::api::settings::common::ProxySection>,
             /// IPv4 settings.
@@ -112,9 +130,16 @@ macro_rules! define_typed_profile {
                 let $field = <$section_type>::try_from(value.get($section_name).ok_or(
                     crate::api::settings::error::SettingsError::MissingField($section_name),
                 )?)?;
+                $(
+                    let $extra = value
+                        .get($extra_name)
+                        .map(<$extra_type>::try_from)
+                        .transpose()?;
+                )*
                 Ok(Self {
                     connection: common.connection,
                     $field,
+                    $($extra,)*
                     proxy: common.proxy,
                     ipv4: common.ipv4,
                     ipv6: common.ipv6,
@@ -148,6 +173,14 @@ macro_rules! define_typed_profile {
                     $section_name.into(),
                     $crate::api::settings::profile::section_to_owned(self.$field.clone())?,
                 );
+                $(
+                    if let Some(section) = &self.$extra {
+                        result.insert(
+                            $extra_name.into(),
+                            $crate::api::settings::profile::section_to_owned(section.clone())?,
+                        );
+                    }
+                )*
                 Ok(result)
             }
 

@@ -226,5 +226,18 @@ impl From<CdmaSection> for HashMap<&'static str, Value<'static>> {
         m
     }
 }
-define_typed_profile!(GsmSettings, GsmSection, gsm, "gsm");
-define_typed_profile!(CdmaSettings, CdmaSection, cdma, "cdma");
+define_typed_profile! {
+    /// Editable typed settings for the NetworkManager `gsm` profile.
+    GsmSettings {
+        /// The `gsm` section.
+        gsm: GsmSection = "gsm",
+    }
+}
+
+define_typed_profile! {
+    /// Editable typed settings for the NetworkManager `cdma` profile.
+    CdmaSettings {
+        /// The `cdma` section.
+        cdma: CdmaSection = "cdma",
+    }
+}

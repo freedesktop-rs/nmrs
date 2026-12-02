@@ -286,4 +286,10 @@ impl From<BridgeSection> for HashMap<&'static str, Value<'static>> {
     }
 }
 
-define_typed_profile!(BridgeSettings, BridgeSection, bridge, "bridge");
+define_typed_profile! {
+    /// Editable typed settings for the NetworkManager `bridge` profile.
+    BridgeSettings {
+        /// The `bridge` section.
+        bridge: BridgeSection = "bridge",
+    }
+}
