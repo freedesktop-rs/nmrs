@@ -62,15 +62,24 @@ pub(crate) fn build_settings_patch_delta(
     delta
 }
 
+/// Merges the delta into the fetched settings.
+///
+/// A key the delta sets displaces its deprecated counterpart, see
+/// [`legacy_key_for`], unless the delta sets that one as well.
 fn merge_settings_patch_delta(
     settings: &mut HashMap<String, HashMap<String, OwnedValue>>,
     delta: HashMap<String, HashMap<String, OwnedValue>>,
 ) {
     for (section, entries) in delta {
-        let target = settings.entry(section).or_default();
-        for (key, value) in entries {
-            target.insert(key, value);
+        let target = settings.entry(section.clone()).or_default();
+        for key in entries.keys() {
+            if let Some(legacy) = legacy_key_for(&section, key)
+                && !entries.contains_key(legacy)
+            {
+                target.remove(legacy);
+            }
         }
+        target.extend(entries);
     }
 }
 
@@ -78,7 +87,8 @@ fn merge_settings_patch_delta(
 ///
 /// An empty key removes the whole section. Removing `address-data`,
 /// `route-data`, or `dns-data` also drops NetworkManager's legacy
-/// `addresses` / `routes` / `dns` fallback (and vice versa), and sections left
+/// `addresses` / `routes` / `dns` fallback (and vice versa), removing
+/// `gateway` drops the legacy `addresses` that repeat it, and sections left
 /// without keys are pruned because NetworkManager rejects empty sections.
 /// Absent sections and keys are ignored.
 fn apply_settings_patch_removals(
@@ -99,8 +109,9 @@ fn apply_settings_patch_removals(
             settings.remove(section);
         } else if let Some(entries) = settings.get_mut(section) {
             entries.remove(key);
-            if let Some(paired) = paired_ip_key_for(section, key) {
-                entries.remove(paired);
+            let other = legacy_key_for(section, key).or_else(|| current_key_for(section, key));
+            if let Some(other) = other {
+                entries.remove(other);
             }
         }
     }
@@ -108,15 +119,28 @@ fn apply_settings_patch_removals(
     settings.retain(|_, entries| !entries.is_empty());
 }
 
-/// The other NetworkManager representation of the same IP setting. Removing
-/// either one makes the other stale, so both are dropped together.
-fn paired_ip_key_for(section: &str, key: &str) -> Option<&'static str> {
+/// The deprecated key NetworkManager still sends next to `key`.
+///
+/// When a profile carries both, the daemon reads the deprecated key and
+/// ignores its replacement, so that a client knowing only the old key can
+/// still edit a profile. A change to the replacement is therefore thrown away
+/// unless the deprecated key is left out of the profile sent back. The legacy
+/// `addresses` array repeats the gateway, which ties `gateway` to it as well.
+fn legacy_key_for(section: &str, key: &str) -> Option<&'static str> {
     match (section, key) {
-        ("ipv4" | "ipv6", "address-data") => Some("addresses"),
-        ("ipv4" | "ipv6", "addresses") => Some("address-data"),
+        ("ipv4" | "ipv6", "address-data" | "gateway") => Some("addresses"),
         ("ipv4" | "ipv6", "route-data") => Some("routes"),
-        ("ipv4" | "ipv6", "routes") => Some("route-data"),
         ("ipv4" | "ipv6", "dns-data") => Some("dns"),
+        _ => None,
+    }
+}
+
+/// The key that replaced the deprecated `key`. Removing only the deprecated
+/// one would hand the setting back to its replacement instead of clearing it.
+fn current_key_for(section: &str, key: &str) -> Option<&'static str> {
+    match (section, key) {
+        ("ipv4" | "ipv6", "addresses") => Some("address-data"),
+        ("ipv4" | "ipv6", "routes") => Some("route-data"),
         ("ipv4" | "ipv6", "dns") => Some("dns-data"),
         _ => None,
     }
@@ -1784,6 +1808,85 @@ mod tests {
             owned_to_str(settings["ipv4"].get("method").unwrap()).as_deref(),
             Some("manual")
         );
+    }
+
+    fn legacy_and_current_ip_keys() -> HashMap<String, OwnedValue> {
+        HashMap::from([
+            ("method".into(), owned_str("manual")),
+            ("gateway".into(), owned_str("modern")),
+            ("address-data".into(), owned_str("modern")),
+            ("addresses".into(), owned_str("legacy")),
+            ("route-data".into(), owned_str("modern")),
+            ("routes".into(), owned_str("legacy")),
+            ("dns-data".into(), owned_str("modern")),
+            ("dns".into(), owned_str("legacy")),
+        ])
+    }
+
+    #[test]
+    fn setting_a_current_ip_key_drops_the_legacy_key_the_daemon_would_read() {
+        for (key, legacy, kept) in [
+            ("address-data", "addresses", ["routes", "dns"]),
+            ("gateway", "addresses", ["routes", "dns"]),
+            ("route-data", "routes", ["addresses", "dns"]),
+            ("dns-data", "dns", ["addresses", "routes"]),
+        ] {
+            for section in ["ipv4", "ipv6"] {
+                let mut settings =
+                    HashMap::from([(section.to_string(), legacy_and_current_ip_keys())]);
+                let delta = HashMap::from([(
+                    section.to_string(),
+                    HashMap::from([(key.to_string(), owned_str("edited"))]),
+                )]);
+
+                merge_settings_patch_delta(&mut settings, delta);
+
+                let merged = &settings[section];
+                assert_eq!(
+                    owned_to_str(&merged[key]).as_deref(),
+                    Some("edited"),
+                    "{section}.{key}"
+                );
+                assert!(!merged.contains_key(legacy), "{section}.{legacy} kept");
+                for other in kept {
+                    assert!(merged.contains_key(other), "{section}.{other} dropped");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_patch_that_sets_the_legacy_key_itself_keeps_it() {
+        let mut settings = HashMap::from([("ipv4".to_string(), legacy_and_current_ip_keys())]);
+        let delta = HashMap::from([(
+            "ipv4".to_string(),
+            HashMap::from([
+                ("address-data".to_string(), owned_str("edited")),
+                ("addresses".to_string(), owned_str("edited legacy")),
+            ]),
+        )]);
+
+        merge_settings_patch_delta(&mut settings, delta);
+
+        assert_eq!(
+            owned_to_str(&settings["ipv4"]["addresses"]).as_deref(),
+            Some("edited legacy")
+        );
+    }
+
+    #[test]
+    fn removing_the_gateway_drops_the_legacy_addresses_that_repeat_it() {
+        let mut settings = HashMap::from([("ipv4".to_string(), legacy_and_current_ip_keys())]);
+        let patch = SettingsPatch {
+            remove: vec![("ipv4".into(), "gateway".into())],
+            ..Default::default()
+        };
+
+        apply_settings_patch_removals(&mut settings, &patch);
+
+        assert!(!settings["ipv4"].contains_key("gateway"));
+        assert!(!settings["ipv4"].contains_key("addresses"));
+        assert!(settings["ipv4"].contains_key("address-data"));
     }
 
     #[test]

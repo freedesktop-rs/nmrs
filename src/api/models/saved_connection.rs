@@ -156,6 +156,12 @@ pub struct SettingsPatch {
     /// `Some(Some(name))` sets `interface-name`; `Some(None)` removes it.
     pub interface_name: Option<Option<String>>,
     /// Merged after the fields above; section → key → value. Overwrites keys present.
+    ///
+    /// Setting `address-data`, `gateway`, `route-data`, or `dns-data` in the
+    /// `ipv4` or `ipv6` section also drops the legacy `addresses` / `routes` /
+    /// `dns` key from the profile, because NetworkManager reads the legacy
+    /// key whenever a profile carries both. An overlay that sets the legacy
+    /// key itself keeps it.
     pub raw_overlay: Option<HashMap<String, HashMap<String, OwnedValue>>>,
     /// Sections/keys to delete after the merge, as `(section, key)` pairs.
     ///
@@ -166,7 +172,8 @@ pub struct SettingsPatch {
     ///
     /// Removing `address-data`, `route-data`, or `dns-data` also removes
     /// NetworkManager's legacy `addresses` / `routes` / `dns` fallback (and
-    /// vice versa), and sections left without keys are pruned. The
+    /// vice versa), removing `gateway` also removes the legacy `addresses`
+    /// that repeat it, and sections left without keys are pruned. The
     /// `connection` section and its `uuid`, `id`, and `type` keys cannot be
     /// removed; such a patch is rejected with
     /// [`ConnectionError::InvalidInput`](crate::ConnectionError::InvalidInput).
