@@ -348,6 +348,77 @@ pub(crate) fn vpn_openvpn() -> RawSettings {
     ])
 }
 
+/// A VLAN on top of `eth0`, as libnm serializes it.
+pub(crate) fn vlan() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "VLAN 100",
+                "9f0b4d2c-6e18-4a7d-b3c5-7a2e9d1f4b60",
+                "vlan",
+                [("interface-name", Value::from("eth0.100"))],
+            ),
+        ),
+        (
+            "vlan",
+            section([
+                ("egress-priority-map", strings(["2:3"])),
+                ("flags", Value::from(5u32)),
+                ("id", Value::from(100u32)),
+                ("ingress-priority-map", strings(["0:1"])),
+                ("parent", Value::from("eth0")),
+                ("protocol", Value::from("802.1ad")),
+            ]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
+/// A VLAN that names its parent by MAC address and uses id 0, as libnm
+/// serializes it. Both `parent` and the default `id` are left out.
+pub(crate) fn vlan_by_mac() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "VLAN by MAC",
+                "2a7c5e9b-8d03-4f6a-9b1e-4d6f8a0c2e75",
+                "vlan",
+                [],
+            ),
+        ),
+        (
+            "802-3-ethernet",
+            section([
+                ("auto-negotiate", Value::from(false)),
+                (
+                    "mac-address",
+                    Value::from(vec![0x00u8, 0x11, 0x22, 0x33, 0x44, 0x55]),
+                ),
+                ("mac-address-denylist", strings([])),
+                (
+                    "s390-options",
+                    Value::from(HashMap::<String, String>::new()),
+                ),
+            ]),
+        ),
+        (
+            "vlan",
+            section([
+                ("egress-priority-map", strings([])),
+                ("flags", Value::from(1u32)),
+                ("ingress-priority-map", strings([])),
+            ]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {

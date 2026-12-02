@@ -420,7 +420,7 @@ fn vlan_settings_parse_and_round_trip_typed_fields() {
     dict.insert("vlan".to_string(), vlan);
 
     let settings = VlanSettings::from_raw_dict(dict).expect("VLAN parse");
-    assert_eq!(settings.vlan.parent, "eth0");
+    assert_eq!(settings.vlan.parent.as_deref(), Some("eth0"));
     assert_eq!(settings.vlan.id, 100);
     assert_eq!(settings.vlan.flags, Some(5));
     assert_eq!(settings.vlan.protocol, Some(VlanProtocol::Dot1Q));
@@ -557,6 +557,26 @@ fn gsm_keys_networkmanager_leaves_out_read_as_its_defaults() {
     assert_eq!(gsm.gsm.apn.as_deref(), Some("internet"));
     assert!(!gsm.gsm.auto_config);
     assert!(gsm.gsm.initial_eps_bearer_noauth);
+}
+
+#[test]
+fn a_vlan_without_a_parent_or_an_id_loads() {
+    let vlan = VlanSettings::from_raw_dict(fixtures::vlan_by_mac()).expect("vlan loads");
+    assert_eq!(vlan.vlan.parent, None);
+    assert_eq!(vlan.vlan.id, 0);
+    assert_eq!(
+        vlan.ethernet
+            .as_ref()
+            .expect("802-3-ethernet section")
+            .mac_address
+            .as_deref(),
+        Some(&[0x00, 0x11, 0x22, 0x33, 0x44, 0x55][..])
+    );
+
+    let vlan = VlanSettings::from_raw_dict(fixtures::vlan()).expect("vlan loads");
+    assert_eq!(vlan.vlan.parent.as_deref(), Some("eth0"));
+    assert_eq!(vlan.vlan.id, 100);
+    assert_eq!(vlan.vlan.protocol, Some(VlanProtocol::Dot1Ad));
 }
 
 #[test]
@@ -1072,6 +1092,8 @@ fn an_unchanged_profile_produces_an_empty_patch() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
     assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<VlanSettings>("vlan", fixtures::vlan());
+    assert_saves_unchanged::<VlanSettings>("vlan by mac", fixtures::vlan_by_mac());
     assert_saves_unchanged::<VpnSettings>("vpn", fixtures::vpn_openvpn());
     assert_saves_unchanged::<GsmSettings>("gsm", fixtures::gsm());
     assert_saves_unchanged::<CdmaSettings>("cdma", fixtures::cdma());

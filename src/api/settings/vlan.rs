@@ -18,9 +18,10 @@ string_enum!(
 /// Typed NetworkManager `vlan` settings.
 #[derive(Debug, Clone)]
 pub struct VlanSection {
-    /// The NetworkManager `vlan.parent` property.
-    pub parent: String,
-    /// The VLAN identifier, in the range 1 through 4094.
+    /// The NetworkManager `vlan.parent` property. A profile without one
+    /// names its parent by MAC address in the `802-3-ethernet` section.
+    pub parent: Option<String>,
+    /// The VLAN identifier, in the range 0 through 4094.
     pub id: u16,
     /// The NetworkManager `vlan.flags` property.
     pub flags: Option<u32>,
@@ -38,14 +39,15 @@ impl TryFrom<&HashMap<String, OwnedValue>> for VlanSection {
     type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
-        let id = extract_field!(value, "id", u32)?;
-        if !(1..=4094).contains(&id) {
-            return Err(SettingsError::FromStrError(id.to_string(), "VLAN ID (1..=4094)").into());
-        }
+        let id = extract_field!(value, "id", u32).unwrap_or(0);
+        let id = u16::try_from(id)
+            .ok()
+            .filter(|id| *id <= 4094)
+            .ok_or_else(|| SettingsError::FromStrError(id.to_string(), "VLAN ID (0..=4094)"))?;
         let protocol = extract_optional_field!(value, "protocol", String)?.map(VlanProtocol::from);
         Ok(Self {
-            parent: extract_field!(value, "parent", String)?,
-            id: id as u16,
+            parent: extract_optional_field!(value, "parent", String)?,
+            id,
             flags: extract_optional_field!(value, "flags", u32)?,
             ingress_priority_map: extract_optional_vec_field!(
                 value,
@@ -62,7 +64,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for VlanSection {
 impl From<VlanSection> for HashMap<&'static str, Value<'static>> {
     fn from(value: VlanSection) -> Self {
         let mut result = HashMap::new();
-        insert_value!(result, "parent", value.parent);
+        insert_opt!(result, "parent", value.parent);
         insert_value!(result, "id", u32::from(value.id));
         insert_opt!(result, "flags", value.flags);
         insert_opt!(result, "ingress-priority-map", value.ingress_priority_map);
