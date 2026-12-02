@@ -8,12 +8,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
-use uuid::Uuid;
 use zvariant::Value;
 
 use super::bridge_builder::{check_interface_name, invalid, set_id};
 use super::connection_builder::ConnectionBuilder;
-use crate::api::models::{ConnectionError, ConnectionOptions};
+use crate::api::models::ConnectionError;
 
 /// Bonding mode, written as `mode` in `bond.options`.
 ///
@@ -137,42 +136,10 @@ impl BondBuilder {
         self
     }
 
-    /// Sets a specific UUID for the connection. Random by default.
-    #[must_use]
-    pub fn uuid(mut self, uuid: Uuid) -> Self {
-        self.inner = self.inner.uuid(uuid);
-        self
-    }
-
-    /// Applies connection options.
-    #[must_use]
-    pub fn options(mut self, opts: &ConnectionOptions) -> Self {
-        self.inner = self.inner.options(opts);
-        self
-    }
-
-    /// Enables or disables automatic connection.
-    ///
-    /// NetworkManager activates an autoconnect bond as soon as it is saved.
-    #[must_use]
-    pub fn autoconnect(mut self, enabled: bool) -> Self {
-        self.inner = self.inner.autoconnect(enabled);
-        self
-    }
-
-    /// Sets autoconnect priority.
-    #[must_use]
-    pub fn autoconnect_priority(mut self, priority: i32) -> Self {
-        self.inner = self.inner.autoconnect_priority(priority);
-        self
-    }
-
-    /// Sets autoconnect retry limit.
-    #[must_use]
-    pub fn autoconnect_retries(mut self, retries: i32) -> Self {
-        self.inner = self.inner.autoconnect_retries(retries);
-        self
-    }
+    delegate_connection_settings!(uuid;
+        ///
+        /// NetworkManager activates an autoconnect bond as soon as it is saved.
+    );
 
     /// Builds the bond connection settings.
     ///
@@ -257,40 +224,7 @@ impl BondPortBuilder {
         self
     }
 
-    /// Sets a specific UUID for the connection. Random by default.
-    #[must_use]
-    pub fn uuid(mut self, uuid: Uuid) -> Self {
-        self.inner = self.inner.uuid(uuid);
-        self
-    }
-
-    /// Applies connection options.
-    #[must_use]
-    pub fn options(mut self, opts: &ConnectionOptions) -> Self {
-        self.inner = self.inner.options(opts);
-        self
-    }
-
-    /// Enables or disables automatic connection.
-    #[must_use]
-    pub fn autoconnect(mut self, enabled: bool) -> Self {
-        self.inner = self.inner.autoconnect(enabled);
-        self
-    }
-
-    /// Sets autoconnect priority.
-    #[must_use]
-    pub fn autoconnect_priority(mut self, priority: i32) -> Self {
-        self.inner = self.inner.autoconnect_priority(priority);
-        self
-    }
-
-    /// Sets autoconnect retry limit.
-    #[must_use]
-    pub fn autoconnect_retries(mut self, retries: i32) -> Self {
-        self.inner = self.inner.autoconnect_retries(retries);
-        self
-    }
+    delegate_connection_settings!(uuid);
 
     /// Builds the bond port connection settings.
     ///
@@ -324,6 +258,8 @@ impl BondPortBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::models::ConnectionOptions;
+    use uuid::Uuid;
 
     fn invalid_field(
         result: Result<

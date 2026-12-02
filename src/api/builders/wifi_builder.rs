@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use zvariant::Value;
 
 use super::connection_builder::ConnectionBuilder;
-use crate::api::models::{self, ConnectionError, ConnectionOptions, EapMethod};
+use crate::api::models::{self, ConnectionError, EapMethod};
 
 /// WiFi band selection.
 #[non_exhaustive]
@@ -424,35 +424,7 @@ impl WifiConnectionBuilder {
         self
     }
 
-    // Delegation methods to inner ConnectionBuilder
-
-    /// Applies connection options (autoconnect settings).
-    #[must_use]
-    pub fn options(mut self, opts: &ConnectionOptions) -> Self {
-        self.inner = self.inner.options(opts);
-        self
-    }
-
-    /// Enables or disables automatic connection.
-    #[must_use]
-    pub fn autoconnect(mut self, enabled: bool) -> Self {
-        self.inner = self.inner.autoconnect(enabled);
-        self
-    }
-
-    /// Sets autoconnect priority (higher values preferred).
-    #[must_use]
-    pub fn autoconnect_priority(mut self, priority: i32) -> Self {
-        self.inner = self.inner.autoconnect_priority(priority);
-        self
-    }
-
-    /// Sets autoconnect retry limit.
-    #[must_use]
-    pub fn autoconnect_retries(mut self, retries: i32) -> Self {
-        self.inner = self.inner.autoconnect_retries(retries);
-        self
-    }
+    delegate_connection_settings!();
 
     /// Configures IPv4 to use DHCP.
     #[must_use]
@@ -560,6 +532,7 @@ impl WifiConnectionBuilder {
 mod tests {
     use super::*;
     use crate::ConnectionError;
+    use crate::api::models::ConnectionOptions;
     use crate::models::{EapOptions, Phase2};
 
     #[test]

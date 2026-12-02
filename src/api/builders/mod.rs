@@ -108,6 +108,9 @@
 //! [`NetworkManager::add_connection`](crate::NetworkManager::add_connection) or
 //! [`NetworkManager::add_and_activate_connection`](crate::NetworkManager::add_and_activate_connection).
 
+#[macro_use]
+mod macros;
+
 pub mod bluetooth;
 pub mod bond_builder;
 pub mod bridge_builder;

@@ -7,11 +7,10 @@
 //! and activate them separately.
 
 use std::collections::HashMap;
-use uuid::Uuid;
 use zvariant::Value;
 
 use super::connection_builder::ConnectionBuilder;
-use crate::api::models::{ConnectionError, ConnectionOptions};
+use crate::api::models::ConnectionError;
 
 /// Linux `IFNAMSIZ` minus the trailing NUL.
 const MAX_INTERFACE_NAME_LEN: usize = 15;
@@ -112,42 +111,10 @@ impl BridgeBuilder {
         self
     }
 
-    /// Sets a specific UUID for the connection. Random by default.
-    #[must_use]
-    pub fn uuid(mut self, uuid: Uuid) -> Self {
-        self.inner = self.inner.uuid(uuid);
-        self
-    }
-
-    /// Applies connection options.
-    #[must_use]
-    pub fn options(mut self, opts: &ConnectionOptions) -> Self {
-        self.inner = self.inner.options(opts);
-        self
-    }
-
-    /// Enables or disables automatic connection.
-    ///
-    /// NetworkManager activates an autoconnect bridge as soon as it is saved.
-    #[must_use]
-    pub fn autoconnect(mut self, enabled: bool) -> Self {
-        self.inner = self.inner.autoconnect(enabled);
-        self
-    }
-
-    /// Sets autoconnect priority.
-    #[must_use]
-    pub fn autoconnect_priority(mut self, priority: i32) -> Self {
-        self.inner = self.inner.autoconnect_priority(priority);
-        self
-    }
-
-    /// Sets autoconnect retry limit.
-    #[must_use]
-    pub fn autoconnect_retries(mut self, retries: i32) -> Self {
-        self.inner = self.inner.autoconnect_retries(retries);
-        self
-    }
+    delegate_connection_settings!(uuid;
+        ///
+        /// NetworkManager activates an autoconnect bridge as soon as it is saved.
+    );
 
     /// Builds the bridge connection settings.
     ///
@@ -253,43 +220,11 @@ impl BridgePortBuilder {
         self
     }
 
-    /// Sets a specific UUID for the connection. Random by default.
-    #[must_use]
-    pub fn uuid(mut self, uuid: Uuid) -> Self {
-        self.inner = self.inner.uuid(uuid);
-        self
-    }
-
-    /// Applies connection options.
-    #[must_use]
-    pub fn options(mut self, opts: &ConnectionOptions) -> Self {
-        self.inner = self.inner.options(opts);
-        self
-    }
-
-    /// Enables or disables automatic connection.
-    ///
-    /// An autoconnect port can claim its interface whenever that interface
-    /// is idle, including at boot.
-    #[must_use]
-    pub fn autoconnect(mut self, enabled: bool) -> Self {
-        self.inner = self.inner.autoconnect(enabled);
-        self
-    }
-
-    /// Sets autoconnect priority.
-    #[must_use]
-    pub fn autoconnect_priority(mut self, priority: i32) -> Self {
-        self.inner = self.inner.autoconnect_priority(priority);
-        self
-    }
-
-    /// Sets autoconnect retry limit.
-    #[must_use]
-    pub fn autoconnect_retries(mut self, retries: i32) -> Self {
-        self.inner = self.inner.autoconnect_retries(retries);
-        self
-    }
+    delegate_connection_settings!(uuid;
+        ///
+        /// An autoconnect port can claim its interface whenever that interface
+        /// is idle, including at boot.
+    );
 
     /// Builds the bridge port connection settings.
     ///
@@ -376,6 +311,8 @@ fn check_range(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::models::ConnectionOptions;
+    use uuid::Uuid;
 
     fn invalid_field(
         result: Result<
