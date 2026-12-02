@@ -465,21 +465,21 @@ impl FromStr for SharedDhcpRangeV6 {
 /// An IPv6 route in NetworkManager's `ipv6.route-data` array.
 #[derive(Debug, Clone)]
 pub struct Ipv6RouteData {
-    /// The `address` value in a `ipv6.route-data` entry.
-    pub address: Ipv6Addr, // e.g. "192.168.1.10"
+    /// The `dest` value in a `ipv6.route-data` entry.
+    pub dest: Ipv6Addr, // e.g. "2001:db8:1::"
     /// The `prefix` value in a `ipv6.route-data` entry.
-    pub prefix: u32, // e.g. 24
+    pub prefix: u32, // e.g. 64
     /// The `next-hop` value in a `ipv6.route-data` entry.
     pub next_hop: Option<Ipv6Addr>,
 }
 
 impl Ipv6RouteData {
     fn from_dict(dict: Dict) -> Result<Ipv6RouteData, SettingsError> {
-        let address_s: String = dict
-            .get(&"address")?
-            .ok_or(SettingsError::MissingField("ipv6 route address"))?;
-        let address = Ipv6Addr::from_str(&address_s).map_err(|e| {
-            SettingsError::FromStrError(format!("ipv6 route address {address_s}: {e}"), "Ipv6Addr")
+        let dest_s: String = dict
+            .get(&"dest")?
+            .ok_or(SettingsError::MissingField("ipv6 route dest"))?;
+        let dest = Ipv6Addr::from_str(&dest_s).map_err(|e| {
+            SettingsError::FromStrError(format!("ipv6 route dest {dest_s}: {e}"), "Ipv6Addr")
         })?;
 
         let prefix: u32 = dict
@@ -503,7 +503,7 @@ impl Ipv6RouteData {
         }
 
         Ok(Ipv6RouteData {
-            address,
+            dest,
             prefix,
             next_hop,
         })
@@ -511,7 +511,7 @@ impl Ipv6RouteData {
 
     fn to_dict(&self) -> HashMap<&'static str, Value<'static>> {
         let mut dict = HashMap::new();
-        insert_value!(dict, "address", self.address.to_string());
+        insert_value!(dict, "dest", self.dest.to_string());
         insert_value!(dict, "prefix", self.prefix);
         insert_opt!(
             dict,
@@ -626,7 +626,7 @@ impl From<IpSettings<Ipv6Addr>> for IpV6Section {
                 .routes
                 .into_iter()
                 .map(|r| Ipv6RouteData {
-                    address: r.dest.address,
+                    dest: r.dest.address,
                     prefix: u32::from(r.dest.prefix),
                     next_hop: r.next_hop,
                 })
@@ -664,7 +664,7 @@ impl From<IpV6Section> for IpSettings<Ipv6Addr> {
                 .route_data
                 .into_iter()
                 .map(|r| IpRoute {
-                    dest: IpAddress::new(r.address, r.prefix as u8),
+                    dest: IpAddress::new(r.dest, r.prefix as u8),
                     next_hop: r.next_hop,
                     metric: None,
                 })

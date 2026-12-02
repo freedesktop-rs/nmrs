@@ -291,7 +291,7 @@ fn parses_finite_values_as_enums() {
         OwnedValue::try_from(Value::from(vec![ipv6_address])).unwrap(),
     );
     let mut ipv6_route = HashMap::new();
-    ipv6_route.insert("address", Value::from("2001:db8:1::".to_string()));
+    ipv6_route.insert("dest", Value::from("2001:db8:1::".to_string()));
     ipv6_route.insert("prefix", Value::from(64_u32));
     ipv6_route.insert("next-hop", Value::from("2001:db8::1".to_string()));
     dict.get_mut("ipv6").unwrap().insert(
@@ -625,6 +625,38 @@ fn parse_serialize_parse_preserves_core_fields() {
     assert_eq!(second.wifi.ssid, "round-trip");
     assert_eq!(second.ipv4.as_ref().unwrap().address_data.len(), 1);
     assert_eq!(second.ipv4.as_ref().unwrap().dns_data, vec!["1.1.1.1"]);
+}
+
+#[test]
+fn static_routes_load_with_their_destination() {
+    let wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+
+    let ipv4 = wired.ipv4.as_ref().expect("ipv4 section");
+    assert_eq!(ipv4.route_data.len(), 2);
+    assert_eq!(ipv4.route_data[0].dest, Ipv4Addr::new(198, 51, 100, 0));
+    assert_eq!(ipv4.route_data[0].prefix, 24);
+    assert_eq!(
+        ipv4.route_data[0].next_hop,
+        Some(Ipv4Addr::new(192, 0, 2, 254))
+    );
+    assert_eq!(ipv4.route_data[1].dest, Ipv4Addr::new(203, 0, 113, 0));
+    assert_eq!(ipv4.route_data[1].next_hop, None);
+
+    let ipv6 = wired.ipv6.as_ref().expect("ipv6 section");
+    assert_eq!(ipv6.route_data.len(), 1);
+    assert_eq!(ipv6.route_data[0].dest.to_string(), "2001:db8:1::");
+    assert_eq!(ipv6.route_data[0].prefix, 64);
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    for (section, dest) in [("ipv4", "198.51.100.0"), ("ipv6", "2001:db8:1::")] {
+        let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
+            saved[section]["route-data"].try_clone().unwrap(),
+        )
+        .expect("route-data is aa{sv}");
+        assert_eq!(routes[0]["dest"], str_val(dest), "{section}");
+        assert!(!routes[0].contains_key("address"), "{section}");
+    }
 }
 
 // Patches.

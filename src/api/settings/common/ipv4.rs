@@ -357,8 +357,8 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
 /// An IPv4 route in NetworkManager's `ipv4.route-data` array.
 #[derive(Debug, Clone)]
 pub struct Ipv4RouteData {
-    /// The `address` value in a `ipv4.route-data` entry.
-    pub address: Ipv4Addr,
+    /// The `dest` value in a `ipv4.route-data` entry.
+    pub dest: Ipv4Addr,
     /// The `prefix` value in a `ipv4.route-data` entry.
     pub prefix: u32,
     /// The `next-hop` value in a `ipv4.route-data` entry.
@@ -367,11 +367,11 @@ pub struct Ipv4RouteData {
 
 impl Ipv4RouteData {
     pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RouteData, SettingsError> {
-        let address_s: String = dict
-            .get(&"address")?
-            .ok_or(SettingsError::MissingField("ipv4 route address"))?;
-        let address = Ipv4Addr::from_str(&address_s).map_err(|e| {
-            SettingsError::FromStrError(format!("ipv4 route address {address_s}: {e}"), "Ipv4Addr")
+        let dest_s: String = dict
+            .get(&"dest")?
+            .ok_or(SettingsError::MissingField("ipv4 route dest"))?;
+        let dest = Ipv4Addr::from_str(&dest_s).map_err(|e| {
+            SettingsError::FromStrError(format!("ipv4 route dest {dest_s}: {e}"), "Ipv4Addr")
         })?;
 
         let prefix: u32 = dict
@@ -395,7 +395,7 @@ impl Ipv4RouteData {
         }
 
         Ok(Ipv4RouteData {
-            address,
+            dest,
             prefix,
             next_hop,
         })
@@ -403,7 +403,7 @@ impl Ipv4RouteData {
 
     pub(crate) fn to_dict(&self) -> HashMap<&'static str, Value<'static>> {
         let mut dict = HashMap::new();
-        insert_value!(dict, "address", self.address.to_string());
+        insert_value!(dict, "dest", self.dest.to_string());
         insert_value!(dict, "prefix", self.prefix);
         insert_opt!(
             dict,
@@ -707,7 +707,7 @@ impl From<IpSettings<Ipv4Addr>> for IpV4Section {
                 .routes
                 .into_iter()
                 .map(|r| Ipv4RouteData {
-                    address: r.dest.address,
+                    dest: r.dest.address,
                     prefix: u32::from(r.dest.prefix),
                     next_hop: r.next_hop,
                 })
@@ -743,7 +743,7 @@ impl From<IpV4Section> for IpSettings<Ipv4Addr> {
                 .route_data
                 .into_iter()
                 .map(|r| IpRoute {
-                    dest: IpAddress::new(r.address, r.prefix as u8),
+                    dest: IpAddress::new(r.dest, r.prefix as u8),
                     next_hop: r.next_hop,
                     metric: None,
                 })

@@ -205,3 +205,141 @@ pub(crate) fn bridge_port() -> RawSettings {
         ("bridge-port", section([("vlans", dicts([]))])),
     ])
 }
+
+/// A wired profile with static IPv4 and IPv6 configuration: two addresses,
+/// one of them labelled, a gateway, name servers, and routes that carry a
+/// metric and extra attributes. The daemon repeats the addresses, routes and
+/// name servers in their legacy binary form.
+pub(crate) fn ethernet_static() -> RawSettings {
+    let ipv4 = section([
+        (
+            "address-data",
+            dicts([
+                dict([
+                    ("address", Value::from("192.0.2.10")),
+                    ("prefix", Value::from(24u32)),
+                    ("label", Value::from("eth0:1")),
+                ]),
+                dict([
+                    ("address", Value::from("192.0.2.11")),
+                    ("prefix", Value::from(24u32)),
+                ]),
+            ]),
+        ),
+        ("address-labels", strings(["eth0:1", ""])),
+        (
+            "addresses",
+            Value::from(vec![
+                vec![167_903_424u32, 24, 16_908_480],
+                vec![184_680_640, 24, 0],
+            ]),
+        ),
+        ("dns", Value::from(vec![16_843_009u32, 151_587_081])),
+        ("dns-data", strings(["1.1.1.1", "9.9.9.9#dns.quad9.net"])),
+        ("dns-search", strings(["example.com"])),
+        ("gateway", Value::from("192.0.2.1")),
+        ("method", Value::from("manual")),
+        (
+            "route-data",
+            dicts([
+                dict([
+                    ("dest", Value::from("198.51.100.0")),
+                    ("prefix", Value::from(24u32)),
+                    ("next-hop", Value::from("192.0.2.254")),
+                    ("metric", Value::from(150u32)),
+                    ("onlink", Value::from(true)),
+                    ("table", Value::from(100u32)),
+                ]),
+                dict([
+                    ("dest", Value::from("203.0.113.0")),
+                    ("prefix", Value::from(24u32)),
+                ]),
+            ]),
+        ),
+        (
+            "routes",
+            Value::from(vec![
+                vec![6_566_854u32, 24, 4_261_544_128, 150],
+                vec![7_405_771, 24, 0, 0],
+            ]),
+        ),
+    ]);
+
+    let address = "2001:db8::10"
+        .parse::<std::net::Ipv6Addr>()
+        .expect("address");
+    let gateway = "2001:db8::1"
+        .parse::<std::net::Ipv6Addr>()
+        .expect("gateway");
+    let dest = "2001:db8:1::".parse::<std::net::Ipv6Addr>().expect("dest");
+    let next_hop = "2001:db8::fe"
+        .parse::<std::net::Ipv6Addr>()
+        .expect("next hop");
+    let dns = "2606:4700:4700::1111"
+        .parse::<std::net::Ipv6Addr>()
+        .expect("dns");
+    let ipv6 = section([
+        (
+            "address-data",
+            dicts([dict([
+                ("address", Value::from("2001:db8::10")),
+                ("prefix", Value::from(64u32)),
+            ])]),
+        ),
+        (
+            "addresses",
+            Value::from(vec![(
+                address.octets().to_vec(),
+                64u32,
+                gateway.octets().to_vec(),
+            )]),
+        ),
+        ("dns", Value::from(vec![dns.octets().to_vec()])),
+        ("dns-data", strings(["2606:4700:4700::1111"])),
+        ("gateway", Value::from("2001:db8::1")),
+        ("method", Value::from("manual")),
+        (
+            "route-data",
+            dicts([dict([
+                ("dest", Value::from("2001:db8:1::")),
+                ("prefix", Value::from(64u32)),
+                ("next-hop", Value::from("2001:db8::fe")),
+                ("metric", Value::from(42u32)),
+            ])]),
+        ),
+        (
+            "routes",
+            Value::from(vec![(
+                dest.octets().to_vec(),
+                64u32,
+                next_hop.octets().to_vec(),
+                42u32,
+            )]),
+        ),
+    ]);
+
+    profile([
+        (
+            "connection",
+            connection(
+                "Wired static",
+                "c2b1f0a4-9e57-4d0c-8a3b-6f4e2d1c0b99",
+                "802-3-ethernet",
+                [("interface-name", Value::from("eth0"))],
+            ),
+        ),
+        (
+            "802-3-ethernet",
+            section([
+                ("auto-negotiate", Value::from(false)),
+                (
+                    "s390-options",
+                    Value::from(HashMap::<String, String>::new()),
+                ),
+            ]),
+        ),
+        ("ipv4", ipv4),
+        ("ipv6", ipv6),
+        ("proxy", section([])),
+    ])
+}
