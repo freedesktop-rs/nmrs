@@ -42,15 +42,13 @@ use nmrs::settings::WiFiSettings;
 async fn main() -> nmrs::Result<()> {
     let nm = NetworkManager::new().await?;
 
-    let saved = nm
-        .list_saved_connections()
+    let uuid = nm
+        .get_saved_connection_uuid("HomeWiFi")
         .await?
-        .into_iter()
-        .find(|s| s.id == "HomeWiFi")
         .expect("profile exists");
 
     // Fetch and parse in one call:
-    let mut wifi: WiFiSettings = nm.settings(&saved.uuid).await?;
+    let mut wifi: WiFiSettings = nm.settings(&uuid).await?;
 
     wifi.connection.autoconnect = false;
     if let Some(ipv4) = wifi.ipv4.as_mut() {
@@ -60,7 +58,7 @@ async fn main() -> nmrs::Result<()> {
     }
 
     // Build a merge patch and apply it.
-    nm.update_saved_connection(&saved.uuid, wifi.to_patch()?).await?;
+    nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
     Ok(())
 }
 ```
