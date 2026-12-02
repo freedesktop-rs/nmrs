@@ -6,7 +6,9 @@ use super::common::{
 };
 use super::ethernet::EthernetSettings;
 use super::fixtures;
-use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave};
+use super::wifi::{
+    FilsMode, IeeeAuthCert, WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave,
+};
 use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
     TypedSettings, VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
@@ -742,6 +744,38 @@ fn an_ssid_that_is_not_utf8_loads() {
 }
 
 #[test]
+fn enterprise_wifi_loads_with_its_certificates_and_key() {
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
+    let ieee = wifi.ieee_auth.as_ref().expect("802-1x section");
+
+    assert_eq!(
+        ieee.ca_cert,
+        Some(IeeeAuthCert::Path("/etc/ssl/certs/ca.pem".into()))
+    );
+    assert_eq!(
+        ieee.client_cert,
+        Some(IeeeAuthCert::Pkcs11(
+            "pkcs11:token=corp;object=client".into()
+        ))
+    );
+    assert_eq!(
+        ieee.private_key,
+        Some(IeeeAuthCert::Path("/etc/ssl/private/client.key".into()))
+    );
+    assert_eq!(ieee.phase2_private_key, None);
+
+    let saved = wifi.to_owned_dict().expect("serializes");
+    assert_eq!(
+        saved["802-1x"]["ca-cert"],
+        bytes_val(b"file:///etc/ssl/certs/ca.pem\0")
+    );
+    assert_eq!(
+        saved["802-1x"]["private-key"],
+        bytes_val(b"file:///etc/ssl/private/client.key\0")
+    );
+}
+
+#[test]
 fn wifi_mac_addresses_are_raw_bytes() {
     let bssid = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
     let mac = [0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb];
@@ -920,6 +954,7 @@ fn assert_saves_unchanged<T: TypedSettings>(
 #[test]
 fn an_unchanged_profile_produces_an_empty_patch() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
+    assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
     assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
     assert_saves_unchanged::<EthernetSettings>("bridge port", fixtures::bridge_port());

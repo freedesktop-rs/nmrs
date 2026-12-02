@@ -1,9 +1,8 @@
-use std::{collections::HashMap, path::PathBuf, str::FromStr};
+use std::{collections::HashMap, fmt, path::PathBuf};
 
 use zbus::zvariant::{OwnedValue, Value};
 
 use crate::ConnectionError;
-use crate::api::settings::error::SettingsError;
 
 /// Editable IEEE 802.1X authentication settings.
 #[derive(Debug, Clone)]
@@ -19,11 +18,11 @@ pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.password` property.
     pub password: Option<String>,
     /// The NetworkManager `802-1x.ca-cert` property.
-    pub ca_cert: Option<PathBuf>,
+    pub ca_cert: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.client-cert` property.
-    pub client_cert: Option<PathBuf>,
+    pub client_cert: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.private-key` property.
-    pub private_key: Option<String>,
+    pub private_key: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.phase2-auth` property.
     pub phase2_auth: Option<IeeeAuthPhaseTwoAuth>,
     /// The NetworkManager `802-1x.altsubject-matches` property.
@@ -65,7 +64,7 @@ pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.phase2-autheap` property.
     pub phase2_autheap: Option<IeeeAuthEap>,
     /// The NetworkManager `802-1x.phase2-ca-cert` property.
-    pub phase2_ca_cert: Option<PathBuf>,
+    pub phase2_ca_cert: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.phase2-ca-cert-password` property.
     pub phase2_ca_cert_password: Option<String>,
     /// The NetworkManager `802-1x.phase2-ca-cert-password-flags` property.
@@ -73,7 +72,7 @@ pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.phase2-ca-path` property.
     pub phase2_ca_path: Option<String>,
     /// The NetworkManager `802-1x.phase2-client-cert` property.
-    pub phase2_client_cert: Option<PathBuf>,
+    pub phase2_client_cert: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.phase2-client-cert-password` property.
     pub phase2_client_cert_password: Option<String>,
     /// The NetworkManager `802-1x.phase2-client-cert-password-flags` property.
@@ -83,7 +82,7 @@ pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.phase2-domain-suffix-match` property.
     pub phase2_domain_suffix_match: Option<String>,
     /// The NetworkManager `802-1x.phase2-private-key` property.
-    pub phase2_private_key: Option<String>,
+    pub phase2_private_key: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.phase2-private-key-password` property.
     pub phase2_private_key_password: Option<String>,
     /// The NetworkManager `802-1x.phase2-private-key-password-flags` property.
@@ -119,21 +118,17 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
         insert_opt!(
             ieee_auth,
             "ca-cert",
-            value
-                .ca_cert
-                .map(|path| path.to_string_lossy().to_string().into_bytes())
+            value.ca_cert.map(IeeeAuthCert::into_bytes)
         );
         insert_opt!(
             ieee_auth,
             "client-cert",
-            value
-                .client_cert
-                .map(|path| path.to_string_lossy().to_string().into_bytes())
+            value.client_cert.map(IeeeAuthCert::into_bytes)
         );
         insert_opt!(
             ieee_auth,
             "private-key",
-            value.private_key.map(String::into_bytes)
+            value.private_key.map(IeeeAuthCert::into_bytes)
         );
         insert_opt!(
             ieee_auth,
@@ -190,9 +185,7 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
         insert_opt!(
             ieee_auth,
             "phase2-ca-cert",
-            value
-                .phase2_ca_cert
-                .map(|path| path.to_string_lossy().to_string().into_bytes())
+            value.phase2_ca_cert.map(IeeeAuthCert::into_bytes)
         );
         insert_opt!(
             ieee_auth,
@@ -208,9 +201,7 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
         insert_opt!(
             ieee_auth,
             "phase2-client-cert",
-            value
-                .phase2_client_cert
-                .map(|path| path.to_string_lossy().to_string().into_bytes())
+            value.phase2_client_cert.map(IeeeAuthCert::into_bytes)
         );
         insert_opt!(
             ieee_auth,
@@ -231,7 +222,7 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
         insert_opt!(
             ieee_auth,
             "phase2-private-key",
-            value.phase2_private_key.map(String::into_bytes)
+            value.phase2_private_key.map(IeeeAuthCert::into_bytes)
         );
         insert_opt!(
             ieee_auth,
@@ -269,44 +260,6 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
 impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
     type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
-        let mut ca_cert = None;
-        if let Some(ca_cert_u8) = extract_optional_vec_field!(value, "ca-cert", u8)? {
-            let path_str = str::from_utf8(&ca_cert_u8)?;
-            ca_cert = Some(
-                PathBuf::from_str(path_str)
-                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
-            );
-        }
-
-        let mut client_cert = None;
-        if let Some(client_cert_u8) = extract_optional_vec_field!(value, "client-cert", u8)? {
-            let path_str = str::from_utf8(&client_cert_u8)?;
-            client_cert = Some(
-                PathBuf::from_str(path_str)
-                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
-            );
-        }
-
-        let mut phase2_ca_cert = None;
-        if let Some(phase2_ca_cert_u8) = extract_optional_vec_field!(value, "phase2-ca-cert", u8)? {
-            let path_str = str::from_utf8(&phase2_ca_cert_u8)?;
-            phase2_ca_cert = Some(
-                PathBuf::from_str(path_str)
-                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
-            );
-        }
-
-        let mut phase2_client_cert = None;
-        if let Some(phase2_client_cert_u8) =
-            extract_optional_vec_field!(value, "phase2-client-cert", u8)?
-        {
-            let path_str = str::from_utf8(&phase2_client_cert_u8)?;
-            phase2_client_cert = Some(
-                PathBuf::from_str(path_str)
-                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
-            );
-        }
-
         Ok(IeeeAuthSection {
             eap: extract_vec_field_or_default!(value, "eap", String)?
                 .into_iter()
@@ -316,9 +269,12 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             anonymous_identity: extract_optional_field!(value, "anonymous-identity", String)?,
             domain_match: extract_optional_field!(value, "domain-match", String)?,
             password: extract_optional_field!(value, "password", String)?,
-            ca_cert,
-            client_cert,
-            private_key: extract_optional_field!(value, "private-key", String)?,
+            ca_cert: extract_optional_vec_field!(value, "ca-cert", u8)?
+                .map(IeeeAuthCert::from_bytes),
+            client_cert: extract_optional_vec_field!(value, "client-cert", u8)?
+                .map(IeeeAuthCert::from_bytes),
+            private_key: extract_optional_vec_field!(value, "private-key", u8)?
+                .map(IeeeAuthCert::from_bytes),
             phase2_auth: extract_optional_field!(value, "phase2-auth", String)?
                 .map(IeeeAuthPhaseTwoAuth::from),
             altsubject_matches: extract_vec_field_or_default!(value, "altsubject-matches", String)?,
@@ -351,7 +307,8 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             )?,
             phase2_autheap: extract_optional_field!(value, "phase2-autheap", String)?
                 .map(IeeeAuthEap::from),
-            phase2_ca_cert,
+            phase2_ca_cert: extract_optional_vec_field!(value, "phase2-ca-cert", u8)?
+                .map(IeeeAuthCert::from_bytes),
             phase2_ca_cert_password: extract_optional_field!(
                 value,
                 "phase2-ca-cert-password",
@@ -364,7 +321,8 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             )
             .unwrap_or(0),
             phase2_ca_path: extract_optional_field!(value, "phase2-ca-path", String)?,
-            phase2_client_cert,
+            phase2_client_cert: extract_optional_vec_field!(value, "phase2-client-cert", u8)?
+                .map(IeeeAuthCert::from_bytes),
             phase2_client_cert_password: extract_optional_field!(
                 value,
                 "phase2-client-cert-password",
@@ -382,7 +340,8 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
                 "phase2-domain-suffix-match",
                 String
             )?,
-            phase2_private_key: extract_optional_field!(value, "phase2-private-key", String)?,
+            phase2_private_key: extract_optional_vec_field!(value, "phase2-private-key", u8)?
+                .map(IeeeAuthCert::from_bytes),
             phase2_private_key_password: extract_optional_field!(
                 value,
                 "phase2-private-key-password",
@@ -406,6 +365,74 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
     }
 }
 
+/// An 802.1X certificate or private key, in one of the forms NetworkManager
+/// stores it. All three share one byte array on D-Bus and are told apart by
+/// their prefix.
+#[derive(Clone, PartialEq, Eq)]
+pub enum IeeeAuthCert {
+    /// A file on disk. Stored as `file://`, the path, and a trailing NUL.
+    Path(PathBuf),
+    /// The certificate or key data itself.
+    Blob(Vec<u8>),
+    /// A PKCS#11 URI, including its `pkcs11:` scheme. Stored with a trailing
+    /// NUL.
+    Pkcs11(String),
+}
+
+impl IeeeAuthCert {
+    const PATH_PREFIX: &[u8] = b"file://";
+    const PKCS11_PREFIX: &str = "pkcs11:";
+
+    /// Anything that is not a well-formed path or URI is a blob, so no stored
+    /// value is ever rejected or altered.
+    fn from_bytes(bytes: Vec<u8>) -> Self {
+        if let Some(path) = bytes
+            .strip_prefix(Self::PATH_PREFIX)
+            .and_then(nul_terminated_utf8)
+        {
+            return Self::Path(PathBuf::from(path));
+        }
+        match nul_terminated_utf8(&bytes) {
+            Some(uri) if uri.starts_with(Self::PKCS11_PREFIX) => Self::Pkcs11(uri.to_string()),
+            _ => Self::Blob(bytes),
+        }
+    }
+
+    fn into_bytes(self) -> Vec<u8> {
+        match self {
+            Self::Path(path) => {
+                let mut bytes = Self::PATH_PREFIX.to_vec();
+                bytes.extend_from_slice(path.to_string_lossy().as_bytes());
+                bytes.push(0);
+                bytes
+            }
+            Self::Blob(bytes) => bytes,
+            Self::Pkcs11(uri) => {
+                let mut bytes = uri.into_bytes();
+                bytes.push(0);
+                bytes
+            }
+        }
+    }
+}
+
+impl fmt::Debug for IeeeAuthCert {
+    /// A blob can be a private key, so only its length is shown.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Path(path) => f.debug_tuple("Path").field(path).finish(),
+            Self::Blob(blob) => write!(f, "Blob({} bytes)", blob.len()),
+            Self::Pkcs11(uri) => f.debug_tuple("Pkcs11").field(uri).finish(),
+        }
+    }
+}
+
+/// The text before a single trailing NUL, if there is some and it is UTF-8.
+fn nul_terminated_utf8(bytes: &[u8]) -> Option<&str> {
+    let text = std::str::from_utf8(bytes.strip_suffix(&[0])?).ok()?;
+    (!text.is_empty() && !text.contains('\0')).then_some(text)
+}
+
 string_enum!(IeeeAuthEap {
     Peap => "peap",
     Ttls => "ttls",
@@ -422,3 +449,41 @@ string_enum!(IeeeAuthPhaseTwoAuth {
     Mschap => "mschap",
     MschapV2 => "mschapv2",
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn certificates_keep_the_form_they_were_stored_in() {
+        for (stored, expected) in [
+            (
+                &b"file:///etc/ssl/certs/ca.pem\0"[..],
+                IeeeAuthCert::Path(PathBuf::from("/etc/ssl/certs/ca.pem")),
+            ),
+            (
+                b"pkcs11:token=corp;object=client\0",
+                IeeeAuthCert::Pkcs11("pkcs11:token=corp;object=client".into()),
+            ),
+            (
+                b"-----BEGIN CERTIFICATE-----",
+                IeeeAuthCert::Blob(b"-----BEGIN CERTIFICATE-----".to_vec()),
+            ),
+            // A path without its NUL is not one NetworkManager would follow.
+            (
+                b"file:///etc/ssl/certs/ca.pem",
+                IeeeAuthCert::Blob(b"file:///etc/ssl/certs/ca.pem".to_vec()),
+            ),
+        ] {
+            let cert = IeeeAuthCert::from_bytes(stored.to_vec());
+            assert_eq!(cert, expected);
+            assert_eq!(cert.into_bytes(), stored);
+        }
+    }
+
+    #[test]
+    fn debug_does_not_print_blob_contents() {
+        let debug = format!("{:?}", IeeeAuthCert::Blob(b"SECRET KEY".to_vec()));
+        assert_eq!(debug, "Blob(10 bytes)");
+    }
+}

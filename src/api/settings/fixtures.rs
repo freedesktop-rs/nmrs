@@ -123,6 +123,90 @@ pub(crate) fn wifi_psk() -> RawSettings {
     ])
 }
 
+/// A WPA-Enterprise profile as libnm serializes it without secrets: an SSID
+/// that is not UTF-8, MAC addresses as bytes, and a certificate in each of the
+/// forms NetworkManager stores.
+pub(crate) fn wifi_enterprise() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "Corp",
+                "ea39cf42-af64-4168-b6ac-9a56aa063376",
+                "802-11-wireless",
+                [],
+            ),
+        ),
+        (
+            "802-11-wireless",
+            section([
+                ("assigned-mac-address", Value::from("02:00:00:00:00:01")),
+                ("band", Value::from("a")),
+                (
+                    "bssid",
+                    Value::from(vec![0x00u8, 0x11, 0x22, 0x33, 0x44, 0x55]),
+                ),
+                ("channel", Value::from(36u32)),
+                (
+                    "cloned-mac-address",
+                    Value::from(vec![0x02u8, 0x00, 0x00, 0x00, 0x00, 0x01]),
+                ),
+                ("hidden", Value::from(true)),
+                (
+                    "mac-address",
+                    Value::from(vec![0x66u8, 0x77, 0x88, 0x99, 0xaa, 0xbb]),
+                ),
+                ("mac-address-blacklist", strings(["00:00:00:00:00:01"])),
+                ("mac-address-denylist", strings(["00:00:00:00:00:01"])),
+                ("mac-address-randomization", Value::from(2u32)),
+                ("mode", Value::from("infrastructure")),
+                ("powersave", Value::from(2u32)),
+                ("security", Value::from("802-11-wireless-security")),
+                ("ssid", Value::from(b"Corp\xff\xfeNet".to_vec())),
+            ]),
+        ),
+        (
+            "802-11-wireless-security",
+            section([
+                ("group", strings(["ccmp", "tkip"])),
+                ("key-mgmt", Value::from("wpa-eap")),
+                ("pairwise", strings(["ccmp"])),
+                ("pmf", Value::from(3i32)),
+                ("proto", strings(["rsn"])),
+                ("wps-method", Value::from(6u32)),
+            ]),
+        ),
+        (
+            "802-1x",
+            section([
+                ("anonymous-identity", Value::from("anon@example.com")),
+                (
+                    "ca-cert",
+                    Value::from(b"file:///etc/ssl/certs/ca.pem\0".to_vec()),
+                ),
+                (
+                    "client-cert",
+                    Value::from(b"pkcs11:token=corp;object=client\0".to_vec()),
+                ),
+                ("domain-suffix-match", Value::from("example.com")),
+                ("eap", strings(["tls"])),
+                ("identity", Value::from("user@example.com")),
+                ("phase2-auth", Value::from("gtc")),
+                ("phase2-autheap", Value::from("mschapv2")),
+                (
+                    "private-key",
+                    Value::from(b"file:///etc/ssl/private/client.key\0".to_vec()),
+                ),
+                ("private-key-password-flags", Value::from(1u32)),
+                ("system-ca-certs", Value::from(true)),
+            ]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {
