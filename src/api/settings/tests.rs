@@ -29,6 +29,10 @@ fn bool_val(value: bool) -> OwnedValue {
     OwnedValue::from(value)
 }
 
+fn bytes_val(value: &[u8]) -> OwnedValue {
+    OwnedValue::try_from(Value::from(value.to_vec())).unwrap()
+}
+
 fn string_array_val(values: &[&str]) -> OwnedValue {
     OwnedValue::try_from(Value::from(
         values
@@ -734,6 +738,36 @@ fn an_ssid_that_is_not_utf8_loads() {
     assert_eq!(
         wifi.to_owned_dict().unwrap()["802-11-wireless"]["ssid"],
         OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap()
+    );
+}
+
+#[test]
+fn wifi_mac_addresses_are_raw_bytes() {
+    let bssid = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
+    let mac = [0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb];
+    let cloned = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
+    let mut raw = fixtures::wifi_psk();
+    let wireless = raw.get_mut("802-11-wireless").unwrap();
+    wireless.insert("bssid".into(), bytes_val(&bssid));
+    wireless.insert("mac-address".into(), bytes_val(&mac));
+    wireless.insert("cloned-mac-address".into(), bytes_val(&cloned));
+    wireless.insert("assigned-mac-address".into(), str_val("02:00:00:00:00:01"));
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi.bssid.as_deref(), Some(&bssid[..]));
+    assert_eq!(wifi.wifi.mac_address.as_deref(), Some(&mac[..]));
+    assert_eq!(wifi.wifi.cloned_mac_address.as_deref(), Some(&cloned[..]));
+    assert_eq!(
+        wifi.wifi.assigned_mac_address.as_deref(),
+        Some("02:00:00:00:00:01")
+    );
+
+    let saved = wifi.to_owned_dict().expect("serializes");
+    assert_eq!(saved["802-11-wireless"]["bssid"], bytes_val(&bssid));
+    assert_eq!(saved["802-11-wireless"]["mac-address"], bytes_val(&mac));
+    assert_eq!(
+        saved["802-11-wireless"]["cloned-mac-address"],
+        bytes_val(&cloned)
     );
 }
 

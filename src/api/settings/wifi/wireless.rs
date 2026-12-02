@@ -19,20 +19,26 @@ pub struct WirelessSection {
     pub mode: Option<WirelessMode>,
     /// The NetworkManager `802-11-wireless.band` property.
     pub band: Option<WirelessBand>,
-    /// The NetworkManager `802-11-wireless.bssid` property.
-    pub bssid: Option<String>,
+    /// The NetworkManager `802-11-wireless.bssid` property, as six raw bytes.
+    pub bssid: Option<Vec<u8>>,
     /// The NetworkManager `802-11-wireless.channel` property.
     pub channel: u32,
-    /// The NetworkManager `802-11-wireless.cloned-mac-address` property.
-    pub cloned_mac_address: Option<String>,
-    /// The NetworkManager `802-11-wireless.assigned-mac-address` property.
+    /// The NetworkManager `802-11-wireless.cloned-mac-address` property, as
+    /// six raw bytes. NetworkManager deprecated it on D-Bus for
+    /// [`assigned_mac_address`](Self::assigned_mac_address) and sends both;
+    /// a patch that sets the assigned address replaces this one.
+    pub cloned_mac_address: Option<Vec<u8>>,
+    /// The NetworkManager `802-11-wireless.assigned-mac-address` property: a
+    /// MAC address in text form, or one of `preserve`, `permanent`, `random`
+    /// and `stable`.
     pub assigned_mac_address: Option<String>,
     /// The NetworkManager `802-11-wireless.generate-mac-address-mask` property.
     pub generate_mac_address_mask: Option<String>,
     /// The NetworkManager `802-11-wireless.hidden` property.
     pub hidden: bool,
-    /// The NetworkManager `802-11-wireless.mac-address` property.
-    pub mac_address: Option<String>,
+    /// The NetworkManager `802-11-wireless.mac-address` property, as six raw
+    /// bytes.
+    pub mac_address: Option<Vec<u8>>,
     /// The NetworkManager `802-11-wireless.mac-address-blacklist` property.
     pub mac_address_blacklist: Vec<String>,
     /// The NetworkManager `802-11-wireless.mac-address-randomization` property.
@@ -63,13 +69,9 @@ impl From<WirelessSection> for HashMap<&str, Value<'_>> {
         insert_value!(wifi, "ssid", value.ssid);
         insert_opt!(wifi, "mode", value.mode.map(|mode| mode.to_string()));
         insert_opt!(wifi, "band", value.band.map(|band| band.to_string()));
-        insert_opt!(wifi, "bssid", value.bssid.map(String::into_bytes));
+        insert_opt!(wifi, "bssid", value.bssid);
         insert_value!(wifi, "channel", value.channel);
-        insert_opt!(
-            wifi,
-            "cloned-mac-address",
-            value.cloned_mac_address.map(String::into_bytes)
-        );
+        insert_opt!(wifi, "cloned-mac-address", value.cloned_mac_address);
         insert_opt!(wifi, "assigned-mac-address", value.assigned_mac_address);
         insert_opt!(
             wifi,
@@ -77,11 +79,7 @@ impl From<WirelessSection> for HashMap<&str, Value<'_>> {
             value.generate_mac_address_mask
         );
         insert_value!(wifi, "hidden", value.hidden);
-        insert_opt!(
-            wifi,
-            "mac-address",
-            value.mac_address.map(String::into_bytes)
-        );
+        insert_opt!(wifi, "mac-address", value.mac_address);
         if !value.mac_address_blacklist.is_empty() {
             insert_value!(wifi, "mac-address-blacklist", value.mac_address_blacklist);
         }
@@ -106,13 +104,9 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSection {
             ssid: extract_vec_field!(value, "ssid", u8)?,
             mode: extract_optional_field!(value, "mode", String)?.map(WirelessMode::from),
             band: extract_optional_field!(value, "band", String)?.map(WirelessBand::from),
-            bssid: extract_optional_vec_field!(value, "bssid", u8)?
-                .map(|v| str::from_utf8(&v).map(|s| s.to_string()))
-                .transpose()?,
+            bssid: extract_optional_vec_field!(value, "bssid", u8)?,
             channel: extract_field!(value, "channel", u32).unwrap_or(0),
-            cloned_mac_address: extract_optional_vec_field!(value, "cloned-mac-address", u8)?
-                .map(|v| str::from_utf8(&v).map(|s| s.to_string()))
-                .transpose()?,
+            cloned_mac_address: extract_optional_vec_field!(value, "cloned-mac-address", u8)?,
             assigned_mac_address: extract_optional_field!(value, "assigned-mac-address", String)?,
             generate_mac_address_mask: extract_optional_field!(
                 value,
@@ -120,9 +114,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSection {
                 String
             )?,
             hidden: extract_field!(value, "hidden", bool).unwrap_or(false),
-            mac_address: extract_optional_vec_field!(value, "mac-address", u8)?
-                .map(|v| str::from_utf8(&v).map(|s| s.to_string()))
-                .transpose()?,
+            mac_address: extract_optional_vec_field!(value, "mac-address", u8)?,
             mac_address_blacklist: extract_vec_field_or_default!(
                 value,
                 "mac-address-blacklist",
