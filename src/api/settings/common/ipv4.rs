@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Display, net::Ipv4Addr, str::FromStr};
 
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 use crate::{IpAddress, IpRoute, IpSettings};
 
 use super::{BoolWithDefault, IpMethod, parse_dns_v4};
@@ -91,10 +91,10 @@ impl IpV4Section {
         "ipv4"
     }
 
-    pub(crate) fn validate(&self) -> Result<(), ConnectionError> {
+    pub(crate) fn validate(&self) -> Result<(), SettingsError> {
         for address in &self.address_data {
             if address.prefix > 32 {
-                return Err(ConnectionError::FromStrError(
+                return Err(SettingsError::FromStrError(
                     address.prefix.to_string(),
                     "IPv4 prefix (0..=32)",
                 ));
@@ -102,7 +102,7 @@ impl IpV4Section {
         }
         for route in &self.route_data {
             if route.prefix > 32 {
-                return Err(ConnectionError::FromStrError(
+                return Err(SettingsError::FromStrError(
                     route.prefix.to_string(),
                     "IPv4 route prefix (0..=32)",
                 ));
@@ -226,19 +226,19 @@ impl From<IpV4Section> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
-    type Error = ConnectionError;
+    type Error = SettingsError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let address_data = match value.get("address-data") {
             Some(v) => {
                 let arr = v
                     .downcast_ref::<Array<'_>>()
-                    .map_err(|_| ConnectionError::FailedDowncast(("address-data", "Array")))?;
+                    .map_err(|_| SettingsError::FailedDowncast(("address-data", "Array")))?;
                 let mut out = Vec::new();
                 for entry in arr.iter() {
                     let dict = entry
                         .downcast_ref::<Dict<'_, '_>>()
-                        .map_err(|_| ConnectionError::FailedDowncast(("address-data", "Dict")))?;
+                        .map_err(|_| SettingsError::FailedDowncast(("address-data", "Dict")))?;
                     out.push(Ipv4AddressData::from_dict(dict)?);
                 }
                 out
@@ -250,12 +250,12 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
             Some(v) => {
                 let arr = v
                     .downcast_ref::<Array<'_>>()
-                    .map_err(|_| ConnectionError::FailedDowncast(("route-data", "Array")))?;
+                    .map_err(|_| SettingsError::FailedDowncast(("route-data", "Array")))?;
                 let mut out = Vec::new();
                 for entry in arr.iter() {
                     let dict = entry
                         .downcast_ref::<Dict<'_, '_>>()
-                        .map_err(|_| ConnectionError::FailedDowncast(("route-data", "Dict")))?;
+                        .map_err(|_| SettingsError::FailedDowncast(("route-data", "Dict")))?;
                     out.push(Ipv4RouteData::from_dict(dict)?);
                 }
                 out
@@ -341,11 +341,11 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
                 Some(v) => {
                     let arr = v
                         .downcast_ref::<Array<'_>>()
-                        .map_err(|_| ConnectionError::FailedDowncast(("routing-rules", "Array")))?;
+                        .map_err(|_| SettingsError::FailedDowncast(("routing-rules", "Array")))?;
                     let mut out = Vec::new();
                     for entry in arr.iter() {
                         let dict = entry.downcast_ref::<Dict<'_, '_>>().map_err(|_| {
-                            ConnectionError::FailedDowncast(("routing-rules", "Dict"))
+                            SettingsError::FailedDowncast(("routing-rules", "Dict"))
                         })?;
                         out.push(Ipv4RoutingRule::from_dict(dict)?);
                     }
@@ -369,22 +369,19 @@ pub struct Ipv4RouteData {
 }
 
 impl Ipv4RouteData {
-    pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RouteData, ConnectionError> {
+    pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RouteData, SettingsError> {
         let address_s: String = dict
             .get(&"address")?
-            .ok_or(ConnectionError::MissingField("ipv4 route address"))?;
+            .ok_or(SettingsError::MissingField("ipv4 route address"))?;
         let address = Ipv4Addr::from_str(&address_s).map_err(|e| {
-            ConnectionError::FromStrError(
-                format!("ipv4 route address {address_s}: {e}"),
-                "Ipv4Addr",
-            )
+            SettingsError::FromStrError(format!("ipv4 route address {address_s}: {e}"), "Ipv4Addr")
         })?;
 
         let prefix: u32 = dict
             .get(&"prefix")?
-            .ok_or(ConnectionError::MissingField("ipv4 route prefix"))?;
+            .ok_or(SettingsError::MissingField("ipv4 route prefix"))?;
         if prefix > 32 {
-            return Err(ConnectionError::FromStrError(
+            return Err(SettingsError::FromStrError(
                 prefix.to_string(),
                 "IPv4 route prefix (0..=32)",
             ));
@@ -393,7 +390,7 @@ impl Ipv4RouteData {
         let mut next_hop = None;
         if let Some(next_hop_s) = dict.get::<_, String>(&"next-hop")? {
             next_hop = Some(Ipv4Addr::from_str(&next_hop_s).map_err(|e| {
-                ConnectionError::FromStrError(
+                SettingsError::FromStrError(
                     format!("ipv4 route next-hop {next_hop_s}: {e}"),
                     "Ipv4Addr",
                 )
@@ -432,19 +429,19 @@ pub struct Ipv4AddressData {
 }
 
 impl Ipv4AddressData {
-    pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4AddressData, ConnectionError> {
+    pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4AddressData, SettingsError> {
         let address_s: String = dict
             .get(&"address")?
-            .ok_or(ConnectionError::MissingField("ipv4 address"))?;
+            .ok_or(SettingsError::MissingField("ipv4 address"))?;
         let address = Ipv4Addr::from_str(&address_s).map_err(|e| {
-            ConnectionError::FromStrError(format!("ipv4 address {address_s}: {e}"), "Ipv4Addr")
+            SettingsError::FromStrError(format!("ipv4 address {address_s}: {e}"), "Ipv4Addr")
         })?;
 
         let prefix: u32 = dict
             .get(&"prefix")?
-            .ok_or(ConnectionError::MissingField("ipv4 address prefix"))?;
+            .ok_or(SettingsError::MissingField("ipv4 address prefix"))?;
         if prefix > 32 {
-            return Err(ConnectionError::FromStrError(
+            return Err(SettingsError::FromStrError(
                 prefix.to_string(),
                 "IPv4 prefix (0..=32)",
             ));
@@ -453,7 +450,7 @@ impl Ipv4AddressData {
         let mut gateway = None;
         if let Some(gateway_s) = dict.get::<_, String>(&"gateway")? {
             gateway = Some(Ipv4Addr::from_str(&gateway_s).map_err(|e| {
-                ConnectionError::FromStrError(
+                SettingsError::FromStrError(
                     format!("ipv4 address gateway {gateway_s}: {e}"),
                     "Ipv4Addr",
                 )
@@ -521,18 +518,18 @@ impl Display for SharedDhcpRangeV4 {
 }
 
 impl FromStr for SharedDhcpRangeV4 {
-    type Err = ConnectionError;
+    type Err = SettingsError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (start, end) = s.split_once(',').ok_or(ConnectionError::FromStrError(
+        let (start, end) = s.split_once(',').ok_or(SettingsError::FromStrError(
             s.to_string(),
             "SharedDhcpRange",
         ))?;
 
         let start_add = Ipv4Addr::from_str(start.trim())
-            .map_err(|_| ConnectionError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
+            .map_err(|_| SettingsError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
 
         let end_add = Ipv4Addr::from_str(end.trim())
-            .map_err(|_| ConnectionError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
+            .map_err(|_| SettingsError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
 
         Ok(SharedDhcpRangeV4 { start_add, end_add })
     }
@@ -619,7 +616,7 @@ impl From<Ipv4RoutingRule> for HashMap<&str, Value<'_>> {
 }
 
 impl Ipv4RoutingRule {
-    pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RoutingRule, ConnectionError> {
+    pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RoutingRule, SettingsError> {
         let action: Option<u8> = dict.get(&"action")?;
         let dport_end: Option<u16> = dict.get(&"dport-end")?;
         let dport_start: Option<u16> = dict.get(&"dport-start")?;

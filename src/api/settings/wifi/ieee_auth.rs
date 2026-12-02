@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf, str::FromStr};
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 /// Editable IEEE 802.1X authentication settings.
 #[derive(Debug, Clone)]
@@ -272,14 +272,14 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let mut ca_cert = None;
         if let Some(ca_cert_u8) = extract_optional_vec_field!(value, "ca-cert", u8)? {
             let path_str = str::from_utf8(&ca_cert_u8)?;
             ca_cert = Some(
                 PathBuf::from_str(path_str)
-                    .map_err(|_| ConnectionError::FromStrError(path_str.to_string(), "PathBuf"))?,
+                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
             );
         }
 
@@ -288,7 +288,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             let path_str = str::from_utf8(&client_cert_u8)?;
             client_cert = Some(
                 PathBuf::from_str(path_str)
-                    .map_err(|_| ConnectionError::FromStrError(path_str.to_string(), "PathBuf"))?,
+                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
             );
         }
 
@@ -297,7 +297,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             let path_str = str::from_utf8(&phase2_ca_cert_u8)?;
             phase2_ca_cert = Some(
                 PathBuf::from_str(path_str)
-                    .map_err(|_| ConnectionError::FromStrError(path_str.to_string(), "PathBuf"))?,
+                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
             );
         }
 
@@ -308,7 +308,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             let path_str = str::from_utf8(&phase2_client_cert_u8)?;
             phase2_client_cert = Some(
                 PathBuf::from_str(path_str)
-                    .map_err(|_| ConnectionError::FromStrError(path_str.to_string(), "PathBuf"))?,
+                    .map_err(|_| SettingsError::FromStrError(path_str.to_string(), "PathBuf"))?,
             );
         }
 

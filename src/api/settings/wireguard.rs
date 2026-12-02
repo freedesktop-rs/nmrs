@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 use super::common::{BoolWithDefault, ConnectionSection, IpV4Section, IpV6Section, ProxySection};
 
@@ -22,17 +22,17 @@ pub struct WireGuardPeer {
 }
 
 impl WireGuardPeer {
-    fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, ConnectionError> {
+    fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, SettingsError> {
         let public_key = dict
             .get::<_, String>(&"public-key")?
-            .ok_or(ConnectionError::MissingField("wireguard peer public-key"))?;
+            .ok_or(SettingsError::MissingField("wireguard peer public-key"))?;
         let allowed_ips = match dict.get::<_, Array<'_>>(&"allowed-ips")? {
             Some(array) => array
                 .iter()
                 .map(|value| {
                     value
                         .downcast_ref::<String>()
-                        .map_err(|_| ConnectionError::FailedDowncast(("allowed-ips", "String")))
+                        .map_err(|_| SettingsError::FailedDowncast(("allowed-ips", "String")))
                 })
                 .collect::<Result<Vec<_>, _>>()?,
             None => Vec::new(),
@@ -83,20 +83,20 @@ pub struct WireGuardSection {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for WireGuardSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let peers = match value.get("peers") {
             Some(value) => {
                 let array = value
                     .downcast_ref::<Array<'_>>()
-                    .map_err(|_| ConnectionError::FailedDowncast(("peers", "Array")))?;
+                    .map_err(|_| SettingsError::FailedDowncast(("peers", "Array")))?;
                 array
                     .iter()
                     .map(|value| {
                         let dict = value
                             .downcast_ref::<Dict<'_, '_>>()
-                            .map_err(|_| ConnectionError::FailedDowncast(("peers", "Dict")))?;
+                            .map_err(|_| SettingsError::FailedDowncast(("peers", "Dict")))?;
                         WireGuardPeer::from_dict(&dict)
                     })
                     .collect::<Result<Vec<_>, _>>()?
@@ -169,27 +169,27 @@ impl WireGuardSettings {
     /// Returns an error when a required section or value is absent or invalid.
     pub fn from_raw_dict(
         value: HashMap<String, HashMap<String, OwnedValue>>,
-    ) -> Result<Self, ConnectionError> {
+    ) -> Result<Self, SettingsError> {
         let connection = ConnectionSection::try_from(
             value
                 .get("connection")
-                .ok_or(ConnectionError::MissingField("connection"))?,
+                .ok_or(SettingsError::MissingField("connection"))?,
         )?;
         let wireguard = WireGuardSection::try_from(
             value
                 .get("wireguard")
-                .ok_or(ConnectionError::MissingField("wireguard"))?,
+                .ok_or(SettingsError::MissingField("wireguard"))?,
         )?;
         let proxy = value.get("proxy").map(ProxySection::try_from).transpose()?;
         let ipv4 = IpV4Section::try_from(
             value
                 .get("ipv4")
-                .ok_or(ConnectionError::MissingField("ipv4"))?,
+                .ok_or(SettingsError::MissingField("ipv4"))?,
         )?;
         let ipv6 = IpV6Section::try_from(
             value
                 .get("ipv6")
-                .ok_or(ConnectionError::MissingField("ipv6"))?,
+                .ok_or(SettingsError::MissingField("ipv6"))?,
         )?;
         Ok(Self {
             connection,
@@ -206,7 +206,7 @@ impl WireGuardSettings {
     /// Returns an error if an IP section is invalid or a value cannot be serialized.
     pub fn to_owned_dict(
         &self,
-    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, ConnectionError> {
+    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, SettingsError> {
         self.ipv4.validate()?;
         self.ipv6.validate()?;
         let mut result = HashMap::new();
@@ -236,7 +236,7 @@ fn insert_section<T>(
     output: &mut HashMap<String, HashMap<String, OwnedValue>>,
     name: &str,
     section: T,
-) -> Result<(), ConnectionError>
+) -> Result<(), SettingsError>
 where
     T: Into<HashMap<&'static str, Value<'static>>>,
 {
@@ -244,7 +244,7 @@ where
         .into()
         .into_iter()
         .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
-        .collect::<Result<HashMap<_, _>, ConnectionError>>()?;
+        .collect::<Result<HashMap<_, _>, SettingsError>>()?;
     output.insert(name.to_string(), fields);
     Ok(())
 }

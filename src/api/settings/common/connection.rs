@@ -3,7 +3,7 @@ use std::{collections::HashMap, str::FromStr};
 use uuid::Uuid;
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 int_enum!(DnsOverTls {
     Default = -1,
@@ -155,7 +155,7 @@ impl From<ConnectionSection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for ConnectionSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(ConnectionSection {
             interface_name: extract_optional_field!(value, "interface-name", String)?,

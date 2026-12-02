@@ -2,13 +2,13 @@ use std::{collections::HashMap, fmt::Display, net::Ipv6Addr, str::FromStr};
 
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 use crate::{IpAddress, IpRoute, IpSettings};
 
 use super::{BoolWithDefault, DhcpDscp, Forwarding, IpMethod};
 
 /// Read IPv6 DNS servers from `dns-data`, falling back to NetworkManager's legacy `dns` array.
-pub fn parse_dns_v6(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, ConnectionError> {
+pub fn parse_dns_v6(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, SettingsError> {
     if let Some(v) = map.get("dns-data")
         && let Ok(arr) = v.downcast_ref::<Array<'_>>()
     {
@@ -140,10 +140,10 @@ impl IpV6Section {
         "ipv6"
     }
 
-    pub(crate) fn validate(&self) -> Result<(), ConnectionError> {
+    pub(crate) fn validate(&self) -> Result<(), SettingsError> {
         for address in &self.address_data {
             if address.prefix > 128 {
-                return Err(ConnectionError::FromStrError(
+                return Err(SettingsError::FromStrError(
                     address.prefix.to_string(),
                     "IPv6 prefix (0..=128)",
                 ));
@@ -151,7 +151,7 @@ impl IpV6Section {
         }
         for route in &self.route_data {
             if route.prefix > 128 {
-                return Err(ConnectionError::FromStrError(
+                return Err(SettingsError::FromStrError(
                     route.prefix.to_string(),
                     "IPv6 route prefix (0..=128)",
                 ));
@@ -275,18 +275,18 @@ impl From<IpV6Section> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for IpV6Section {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let address_data = match value.get("address-data") {
             Some(v) => {
                 let arr = v
                     .downcast_ref::<Array<'_>>()
-                    .map_err(|_| ConnectionError::FailedDowncast(("address-data", "Array")))?;
+                    .map_err(|_| SettingsError::FailedDowncast(("address-data", "Array")))?;
                 let mut out = Vec::new();
                 for entry in arr.iter() {
                     let dict = entry
                         .downcast_ref::<Dict<'_, '_>>()
-                        .map_err(|_| ConnectionError::FailedDowncast(("address-data", "Dict")))?;
+                        .map_err(|_| SettingsError::FailedDowncast(("address-data", "Dict")))?;
                     out.push(Ipv6AddressData::from_dict(dict)?);
                 }
                 out
@@ -298,12 +298,12 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV6Section {
             Some(v) => {
                 let arr = v
                     .downcast_ref::<Array<'_>>()
-                    .map_err(|_| ConnectionError::FailedDowncast(("route-data", "Array")))?;
+                    .map_err(|_| SettingsError::FailedDowncast(("route-data", "Array")))?;
                 let mut out = Vec::new();
                 for entry in arr.iter() {
                     let dict = entry
                         .downcast_ref::<Dict<'_, '_>>()
-                        .map_err(|_| ConnectionError::FailedDowncast(("route-data", "Dict")))?;
+                        .map_err(|_| SettingsError::FailedDowncast(("route-data", "Dict")))?;
                     out.push(Ipv6RouteData::from_dict(dict)?);
                 }
                 out
@@ -454,18 +454,18 @@ impl Display for SharedDhcpRangeV6 {
 }
 
 impl FromStr for SharedDhcpRangeV6 {
-    type Err = ConnectionError;
+    type Err = SettingsError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (start, end) = s.split_once(',').ok_or(ConnectionError::FromStrError(
+        let (start, end) = s.split_once(',').ok_or(SettingsError::FromStrError(
             s.to_string(),
             "SharedDhcpRange",
         ))?;
 
         let start_add = Ipv6Addr::from_str(start.trim())
-            .map_err(|_| ConnectionError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
+            .map_err(|_| SettingsError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
 
         let end_add = Ipv6Addr::from_str(end.trim())
-            .map_err(|_| ConnectionError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
+            .map_err(|_| SettingsError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
 
         Ok(SharedDhcpRangeV6 { start_add, end_add })
     }
@@ -482,22 +482,19 @@ pub struct Ipv6RouteData {
 }
 
 impl Ipv6RouteData {
-    fn from_dict(dict: Dict) -> Result<Ipv6RouteData, ConnectionError> {
+    fn from_dict(dict: Dict) -> Result<Ipv6RouteData, SettingsError> {
         let address_s: String = dict
             .get(&"address")?
-            .ok_or(ConnectionError::MissingField("ipv6 route address"))?;
+            .ok_or(SettingsError::MissingField("ipv6 route address"))?;
         let address = Ipv6Addr::from_str(&address_s).map_err(|e| {
-            ConnectionError::FromStrError(
-                format!("ipv6 route address {address_s}: {e}"),
-                "Ipv6Addr",
-            )
+            SettingsError::FromStrError(format!("ipv6 route address {address_s}: {e}"), "Ipv6Addr")
         })?;
 
         let prefix: u32 = dict
             .get(&"prefix")?
-            .ok_or(ConnectionError::MissingField("ipv6 route prefix"))?;
+            .ok_or(SettingsError::MissingField("ipv6 route prefix"))?;
         if prefix > 128 {
-            return Err(ConnectionError::FromStrError(
+            return Err(SettingsError::FromStrError(
                 prefix.to_string(),
                 "IPv6 route prefix (0..=128)",
             ));
@@ -506,7 +503,7 @@ impl Ipv6RouteData {
         let mut next_hop = None;
         if let Some(next_hop_s) = dict.get::<_, String>(&"next-hop")? {
             next_hop = Some(Ipv6Addr::from_str(&next_hop_s).map_err(|e| {
-                ConnectionError::FromStrError(
+                SettingsError::FromStrError(
                     format!("ipv6 route next-hop {next_hop_s}: {e}"),
                     "Ipv6Addr",
                 )
@@ -545,19 +542,19 @@ pub struct Ipv6AddressData {
 }
 
 impl Ipv6AddressData {
-    fn from_dict(dict: Dict) -> Result<Ipv6AddressData, ConnectionError> {
+    fn from_dict(dict: Dict) -> Result<Ipv6AddressData, SettingsError> {
         let address_s: String = dict
             .get(&"address")?
-            .ok_or(ConnectionError::MissingField("ipv6 address"))?;
+            .ok_or(SettingsError::MissingField("ipv6 address"))?;
         let address = Ipv6Addr::from_str(&address_s).map_err(|e| {
-            ConnectionError::FromStrError(format!("ipv6 address {address_s}: {e}"), "Ipv6Addr")
+            SettingsError::FromStrError(format!("ipv6 address {address_s}: {e}"), "Ipv6Addr")
         })?;
 
         let prefix: u32 = dict
             .get(&"prefix")?
-            .ok_or(ConnectionError::MissingField("ipv6 address prefix"))?;
+            .ok_or(SettingsError::MissingField("ipv6 address prefix"))?;
         if prefix > 128 {
-            return Err(ConnectionError::FromStrError(
+            return Err(SettingsError::FromStrError(
                 prefix.to_string(),
                 "IPv6 prefix (0..=128)",
             ));
@@ -566,7 +563,7 @@ impl Ipv6AddressData {
         let mut gateway = None;
         if let Some(gateway_s) = dict.get::<_, String>(&"gateway")? {
             gateway = Some(Ipv6Addr::from_str(&gateway_s).map_err(|e| {
-                ConnectionError::FromStrError(
+                SettingsError::FromStrError(
                     format!("ipv6 address gateway {gateway_s}: {e}"),
                     "Ipv6Addr",
                 )

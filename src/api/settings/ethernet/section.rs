@@ -2,7 +2,7 @@ use std::{collections::HashMap, str::FromStr};
 
 use zbus::zvariant::{Dict, OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 use super::super::common::BoolWithDefault;
 
@@ -153,7 +153,7 @@ impl From<EthernetSection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let mut cloned_mac_address = None;
         if let Some(cloned_mac_address_u8) =
@@ -208,7 +208,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
                         let key = match k {
                             Value::Str(s) => s.to_string(),
                             _ => {
-                                return Err(ConnectionError::FailedDowncast((
+                                return Err(SettingsError::FailedDowncast((
                                     "s390-options",
                                     "string key",
                                 )));
@@ -217,7 +217,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
                         let val_str = match val {
                             Value::Str(s) => s.to_string(),
                             _ => {
-                                return Err(ConnectionError::FailedDowncast((
+                                return Err(SettingsError::FailedDowncast((
                                     "s390-options",
                                     "string value",
                                 )));

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{Dict, OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 use super::common::{ConnectionSection, IpV4Section, IpV6Section, ProxySection};
 
@@ -115,7 +115,7 @@ impl OpenVpnOptions {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for VpnSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {
@@ -132,22 +132,22 @@ impl TryFrom<&HashMap<String, OwnedValue>> for VpnSection {
 fn parse_string_map(
     value: &HashMap<String, OwnedValue>,
     key: &'static str,
-) -> Result<HashMap<String, String>, ConnectionError> {
+) -> Result<HashMap<String, String>, SettingsError> {
     let Some(raw) = value.get(key) else {
         return Ok(HashMap::new());
     };
     let dict = raw
         .downcast_ref::<Dict<'_, '_>>()
-        .map_err(|_| ConnectionError::FailedDowncast((key, "Dict")))?;
+        .map_err(|_| SettingsError::FailedDowncast((key, "Dict")))?;
     let mut result = HashMap::new();
     for (raw_key, raw_value) in dict.iter() {
         let map_key = match raw_key {
             Value::Str(value) => value.to_string(),
-            _ => return Err(ConnectionError::FailedDowncast((key, "string key"))),
+            _ => return Err(SettingsError::FailedDowncast((key, "string key"))),
         };
         let map_value = match raw_value {
             Value::Str(value) => value.to_string(),
-            _ => return Err(ConnectionError::FailedDowncast((key, "string value"))),
+            _ => return Err(SettingsError::FailedDowncast((key, "string value"))),
         };
         result.insert(map_key, map_value);
     }
@@ -199,27 +199,24 @@ impl VpnSettings {
     /// Returns an error when a required section or value is absent or invalid.
     pub fn from_raw_dict(
         value: HashMap<String, HashMap<String, OwnedValue>>,
-    ) -> Result<Self, ConnectionError> {
+    ) -> Result<Self, SettingsError> {
         let connection = ConnectionSection::try_from(
             value
                 .get("connection")
-                .ok_or(ConnectionError::MissingField("connection"))?,
+                .ok_or(SettingsError::MissingField("connection"))?,
         )?;
-        let vpn = VpnSection::try_from(
-            value
-                .get("vpn")
-                .ok_or(ConnectionError::MissingField("vpn"))?,
-        )?;
+        let vpn =
+            VpnSection::try_from(value.get("vpn").ok_or(SettingsError::MissingField("vpn"))?)?;
         let proxy = value.get("proxy").map(ProxySection::try_from).transpose()?;
         let ipv4 = IpV4Section::try_from(
             value
                 .get("ipv4")
-                .ok_or(ConnectionError::MissingField("ipv4"))?,
+                .ok_or(SettingsError::MissingField("ipv4"))?,
         )?;
         let ipv6 = IpV6Section::try_from(
             value
                 .get("ipv6")
-                .ok_or(ConnectionError::MissingField("ipv6"))?,
+                .ok_or(SettingsError::MissingField("ipv6"))?,
         )?;
         Ok(Self {
             connection,
@@ -236,7 +233,7 @@ impl VpnSettings {
     /// Returns an error if an IP section is invalid or a value cannot be serialized.
     pub fn to_owned_dict(
         &self,
-    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, ConnectionError> {
+    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, SettingsError> {
         self.ipv4.validate()?;
         self.ipv6.validate()?;
         let mut result = HashMap::new();
@@ -269,7 +266,7 @@ fn insert_section<T>(
     output: &mut HashMap<String, HashMap<String, OwnedValue>>,
     name: &str,
     section: T,
-) -> Result<(), ConnectionError>
+) -> Result<(), SettingsError>
 where
     T: Into<HashMap<&'static str, Value<'static>>>,
 {
@@ -277,7 +274,7 @@ where
         .into()
         .into_iter()
         .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
-        .collect::<Result<HashMap<_, _>, ConnectionError>>()?;
+        .collect::<Result<HashMap<_, _>, SettingsError>>()?;
     output.insert(name.to_string(), fields);
     Ok(())
 }

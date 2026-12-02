@@ -2,7 +2,7 @@ use std::{collections::HashMap, str::FromStr};
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 use super::super::common::BoolWithDefault;
 
@@ -94,7 +94,7 @@ impl From<WirelessSection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(WirelessSection {
             ssid: str::from_utf8(&extract_vec_field!(value, "ssid", u8)?)?.to_string(),

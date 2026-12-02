@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use zbus::zvariant::{OwnedValue, Value};
 
 use super::common::{ConnectionSection, IpV4Section, IpV6Section, ProxySection};
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 #[derive(Debug, Clone)]
 pub(crate) struct CommonProfileParts {
@@ -15,23 +15,23 @@ pub(crate) struct CommonProfileParts {
 
 pub(crate) fn parse_common_profile(
     value: &HashMap<String, HashMap<String, OwnedValue>>,
-) -> Result<CommonProfileParts, ConnectionError> {
+) -> Result<CommonProfileParts, SettingsError> {
     Ok(CommonProfileParts {
         connection: ConnectionSection::try_from(
             value
                 .get("connection")
-                .ok_or(ConnectionError::MissingField("connection"))?,
+                .ok_or(SettingsError::MissingField("connection"))?,
         )?,
         proxy: value.get("proxy").map(ProxySection::try_from).transpose()?,
         ipv4: IpV4Section::try_from(
             value
                 .get("ipv4")
-                .ok_or(ConnectionError::MissingField("ipv4"))?,
+                .ok_or(SettingsError::MissingField("ipv4"))?,
         )?,
         ipv6: IpV6Section::try_from(
             value
                 .get("ipv6")
-                .ok_or(ConnectionError::MissingField("ipv6"))?,
+                .ok_or(SettingsError::MissingField("ipv6"))?,
         )?,
     })
 }
@@ -39,7 +39,7 @@ pub(crate) fn parse_common_profile(
 pub(crate) fn serialize_common_profile(
     parts: &CommonProfileParts,
     output: &mut HashMap<String, HashMap<String, OwnedValue>>,
-) -> Result<(), ConnectionError> {
+) -> Result<(), SettingsError> {
     parts.ipv4.validate()?;
     parts.ipv6.validate()?;
     output.insert(
@@ -54,9 +54,7 @@ pub(crate) fn serialize_common_profile(
     Ok(())
 }
 
-pub(crate) fn section_to_owned<T>(
-    section: T,
-) -> Result<HashMap<String, OwnedValue>, ConnectionError>
+pub(crate) fn section_to_owned<T>(section: T) -> Result<HashMap<String, OwnedValue>, SettingsError>
 where
     T: Into<HashMap<&'static str, Value<'static>>>,
 {
@@ -69,14 +67,14 @@ where
 
 pub(crate) fn sections_to_owned(
     sections: HashMap<&str, HashMap<&str, Value<'_>>>,
-) -> Result<HashMap<String, HashMap<String, OwnedValue>>, ConnectionError> {
+) -> Result<HashMap<String, HashMap<String, OwnedValue>>, SettingsError> {
     sections
         .into_iter()
         .map(|(section, fields)| {
             let fields = fields
                 .into_iter()
                 .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
-                .collect::<Result<_, ConnectionError>>()?;
+                .collect::<Result<_, SettingsError>>()?;
             Ok((section.to_string(), fields))
         })
         .collect()

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 use super::common::{ConnectionSection, IpV4Section, IpV6Section, ProxySection};
 use super::profile::{parse_common_profile, sections_to_owned};
@@ -30,7 +30,7 @@ impl EthernetSettings {
     /// Parse NetworkManager's raw `a{sa{sv}}` settings dictionary.
     pub fn from_raw_dict(
         value: HashMap<String, HashMap<String, OwnedValue>>,
-    ) -> Result<Self, ConnectionError> {
+    ) -> Result<Self, SettingsError> {
         let common = parse_common_profile(&value)?;
         let ethernet =
             EthernetSection::try_from(extract_map!(value, EthernetSection::get_name())?)?;
@@ -47,7 +47,7 @@ impl EthernetSettings {
     /// Serialize the profile into NetworkManager's owned settings dictionary.
     pub fn to_owned_dict(
         &self,
-    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, ConnectionError> {
+    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, SettingsError> {
         sections_to_owned(self.clone().into())
     }
 

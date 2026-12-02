@@ -1,4 +1,4 @@
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 use std::collections::HashMap;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -79,7 +79,7 @@ macro_rules! opt {
     };
 }
 impl TryFrom<&HashMap<String, OwnedValue>> for GsmSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(v: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {
             apn: opt!(v, "apn"),
@@ -136,7 +136,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for GsmSection {
     }
 }
 impl TryFrom<&HashMap<String, OwnedValue>> for CdmaSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(v: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {
             number: opt!(v, "number"),

@@ -2,7 +2,7 @@ use std::{collections::HashMap, net::Ipv4Addr};
 
 use zbus::zvariant::{Array, OwnedValue};
 
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 
 mod connection;
 mod ipv4;
@@ -46,7 +46,7 @@ impl std::fmt::Display for IpMethod {
 }
 
 /// Read IPv4 DNS servers from `dns-data`, falling back to NetworkManager's legacy `dns` array.
-pub fn parse_dns_v4(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, ConnectionError> {
+pub fn parse_dns_v4(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, SettingsError> {
     if let Some(v) = map.get("dns-data")
         && let Ok(arr) = v.downcast_ref::<Array<'_>>()
     {

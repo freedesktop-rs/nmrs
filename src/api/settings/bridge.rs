@@ -1,4 +1,4 @@
-use crate::api::settings::error::SettingsError as ConnectionError;
+use crate::api::settings::error::SettingsError;
 use std::{collections::HashMap, str::FromStr};
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
@@ -14,11 +14,11 @@ pub struct BridgeVlan {
 }
 
 impl BridgeVlan {
-    fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, ConnectionError> {
+    fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, SettingsError> {
         Ok(Self {
             id: dict
                 .get::<_, u32>(&"id")?
-                .ok_or(ConnectionError::MissingField("bridge vlan id"))?,
+                .ok_or(SettingsError::MissingField("bridge vlan id"))?,
             pvid: dict.get::<_, bool>(&"pvid")?.unwrap_or(false),
             untagged: dict.get::<_, bool>(&"untagged")?.unwrap_or(false),
         })
@@ -108,38 +108,38 @@ pub struct BridgeSection {
 fn parse_bytes(
     value: &HashMap<String, OwnedValue>,
     key: &'static str,
-) -> Result<Option<Vec<u8>>, ConnectionError> {
+) -> Result<Option<Vec<u8>>, SettingsError> {
     let Some(raw) = value.get(key) else {
         return Ok(None);
     };
     let array = raw
         .downcast_ref::<Array<'_>>()
-        .map_err(|_| ConnectionError::FailedDowncast((key, "Array")))?;
+        .map_err(|_| SettingsError::FailedDowncast((key, "Array")))?;
     array
         .iter()
         .map(|item| {
             item.downcast_ref::<u8>()
-                .map_err(|_| ConnectionError::FailedDowncast((key, "u8")))
+                .map_err(|_| SettingsError::FailedDowncast((key, "u8")))
         })
         .collect::<Result<Vec<_>, _>>()
         .map(Some)
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for BridgeSection {
-    type Error = ConnectionError;
+    type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let vlans = match value.get("vlans") {
             Some(value) => {
                 let array = value
                     .downcast_ref::<Array<'_>>()
-                    .map_err(|_| ConnectionError::FailedDowncast(("vlans", "Array")))?;
+                    .map_err(|_| SettingsError::FailedDowncast(("vlans", "Array")))?;
                 array
                     .iter()
                     .map(|value| {
                         BridgeVlan::from_dict(
                             &value
                                 .downcast_ref::<Dict<'_, '_>>()
-                                .map_err(|_| ConnectionError::FailedDowncast(("vlans", "Dict")))?,
+                                .map_err(|_| SettingsError::FailedDowncast(("vlans", "Dict")))?,
                         )
                     })
                     .collect::<Result<_, _>>()?
