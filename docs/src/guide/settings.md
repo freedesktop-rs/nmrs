@@ -6,6 +6,12 @@ dictionary with strongly typed Rust structs. Unlike the read-only decode in
 *editable*: you can load a profile, mutate individual fields, and write a merge
 patch back.
 
+A saved connection profile is a set of sections, such as `connection`, `ipv4`,
+and `802-11-wireless`, and each section is a set of keys. Every section has a
+struct with one field per key, and a `*Settings` struct has one field per
+section of the profiles it loads. All of them are listed in the
+[API docs](https://docs.rs/nmrs/latest/nmrs/settings/).
+
 Every connection type has a corresponding `*Settings` struct:
 
 | Type | Struct | `connection.type` |
