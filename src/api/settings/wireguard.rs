@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
+use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
 
 use super::common::BoolWithDefault;
@@ -83,7 +84,7 @@ pub struct WireGuardSection {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for WireGuardSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let peers = match value.get("peers") {

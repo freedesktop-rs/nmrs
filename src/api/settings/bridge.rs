@@ -1,3 +1,4 @@
+use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
 use std::collections::HashMap;
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
@@ -126,7 +127,7 @@ fn parse_bytes(
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for BridgeSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let vlans = match value.get("vlans") {
             Some(value) => {

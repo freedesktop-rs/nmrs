@@ -61,8 +61,7 @@ pub mod vpn;
 /// Native WireGuard connection settings.
 pub mod wireguard;
 
-/// Errors produced while parsing or serializing typed settings.
-pub mod error;
+mod error;
 
 #[cfg(test)]
 #[path = "tests.rs"]
@@ -72,9 +71,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::OwnedValue;
 
-use crate::{ConnectionError, SettingsPatch};
-
-pub use error::SettingsError;
+use crate::SettingsPatch;
 
 pub use bluetooth::{BluetoothSection, BluetoothSettings, BluetoothType};
 pub use bond::{BondSection, BondSettings};
@@ -103,10 +100,9 @@ pub trait TypedSettings: Sized {
     /// Returns [`SettingsParse`](crate::ConnectionError::SettingsParse) when a
     /// required section or key is missing, or a stored value does not match the
     /// expected type.
-    fn from_raw_dict(
-        settings: HashMap<String, HashMap<String, OwnedValue>>,
-    ) -> Result<Self, SettingsError>;
+    fn from_raw_dict(settings: HashMap<String, HashMap<String, OwnedValue>>)
+    -> crate::Result<Self>;
 
     /// Serialize this profile into a merge [`SettingsPatch`].
-    fn to_patch(&self) -> Result<SettingsPatch, ConnectionError>;
+    fn to_patch(&self) -> crate::Result<SettingsPatch>;
 }

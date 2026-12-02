@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError;
+use crate::ConnectionError;
 use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `bond` settings.
@@ -13,7 +13,7 @@ pub struct BondSection {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for BondSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let options = parse_string_map(value, "options")?;

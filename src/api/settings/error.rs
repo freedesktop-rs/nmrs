@@ -8,11 +8,10 @@ use crate::ConnectionError;
 
 /// Errors produced while parsing or serializing NetworkManager settings.
 ///
-/// Every typed settings method that touches the wire format returns this type.
-/// It converts into [`crate::ConnectionError`] (via [`std::convert::From`]), so
-/// callers using `?` in a `nmrs::Result` context never have to name it.
+/// It converts into [`crate::ConnectionError`] (via [`std::convert::From`])
+/// before it leaves the crate, so callers never have to name it.
 #[derive(Debug, thiserror::Error)]
-pub enum SettingsError {
+pub(crate) enum SettingsError {
     /// A required section or key was absent from the settings dictionary.
     #[error("missing settings field '{0}'")]
     MissingField(&'static str),
@@ -30,15 +29,6 @@ pub enum SettingsError {
     /// A `zvariant` downcast / conversion error.
     #[error("variant error: {0}")]
     Variant(#[from] zvariant::Error),
-    /// An invalid UTF-8 string (e.g. an SSID or secret).
-    #[error("invalid UTF-8: {0}")]
-    Utf8(#[from] std::str::Utf8Error),
-    /// An underlying `zbus` / D-Bus error.
-    #[error("D-Bus error: {0}")]
-    Dbus(#[from] zbus::Error),
-    /// An underlying `nmrs` error (e.g. from fetching raw settings).
-    #[error(transparent)]
-    Nm(#[from] ConnectionError),
 }
 
 impl From<SettingsError> for ConnectionError {
@@ -61,9 +51,6 @@ impl From<SettingsError> for ConnectionError {
                 reason: e.to_string(),
             },
             SettingsError::Variant(e) => ConnectionError::Dbus(zbus::Error::Variant(e)),
-            SettingsError::Utf8(e) => ConnectionError::InvalidUtf8(e),
-            SettingsError::Dbus(e) => ConnectionError::Dbus(e),
-            SettingsError::Nm(e) => e,
         }
     }
 }

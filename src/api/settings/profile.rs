@@ -15,7 +15,7 @@ pub(crate) struct CommonProfileParts {
 
 pub(crate) fn parse_common_profile(
     value: &HashMap<String, HashMap<String, OwnedValue>>,
-) -> Result<CommonProfileParts, SettingsError> {
+) -> crate::Result<CommonProfileParts> {
     Ok(CommonProfileParts {
         connection: ConnectionSection::try_from(
             value
@@ -39,7 +39,7 @@ pub(crate) fn parse_common_profile(
 pub(crate) fn serialize_common_profile(
     parts: &CommonProfileParts,
     output: &mut HashMap<String, HashMap<String, OwnedValue>>,
-) -> Result<(), SettingsError> {
+) -> crate::Result<()> {
     parts.ipv4.validate()?;
     parts.ipv6.validate()?;
     output.insert(
@@ -136,7 +136,7 @@ macro_rules! define_typed_profile {
                     String,
                     std::collections::HashMap<String, ::zbus::zvariant::OwnedValue>,
                 >,
-            ) -> Result<Self, crate::api::settings::error::SettingsError> {
+            ) -> crate::Result<Self> {
                 let common = $crate::api::settings::profile::parse_common_profile(&value)?;
                 let $field = <$section_type>::try_from(value.get($section_name).ok_or(
                     crate::api::settings::error::SettingsError::MissingField($section_name),
@@ -163,12 +163,11 @@ macro_rules! define_typed_profile {
             /// Returns an error if an IP section is invalid or a value cannot be serialized.
             pub fn to_owned_dict(
                 &self,
-            ) -> Result<
+            ) -> crate::Result<
                 std::collections::HashMap<
                     String,
                     std::collections::HashMap<String, ::zbus::zvariant::OwnedValue>,
                 >,
-                crate::api::settings::error::SettingsError,
             > {
                 let mut result = std::collections::HashMap::new();
                 $crate::api::settings::profile::serialize_common_profile(
@@ -199,7 +198,7 @@ macro_rules! define_typed_profile {
             ///
             /// # Errors
             /// Returns an error if the profile cannot be serialized.
-            pub fn to_patch(&self) -> Result<crate::SettingsPatch, crate::ConnectionError> {
+            pub fn to_patch(&self) -> crate::Result<crate::SettingsPatch> {
                 Ok(crate::SettingsPatch {
                     raw_overlay: Some(self.to_owned_dict()?),
                     ..Default::default()
@@ -213,11 +212,11 @@ macro_rules! define_typed_profile {
                     String,
                     std::collections::HashMap<String, ::zbus::zvariant::OwnedValue>,
                 >,
-            ) -> Result<Self, crate::api::settings::error::SettingsError> {
+            ) -> crate::Result<Self> {
                 <$name>::from_raw_dict(settings)
             }
 
-            fn to_patch(&self) -> Result<crate::SettingsPatch, crate::ConnectionError> {
+            fn to_patch(&self) -> crate::Result<crate::SettingsPatch> {
                 <$name>::to_patch(self)
             }
         }

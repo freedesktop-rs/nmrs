@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError;
+use crate::ConnectionError;
 
 /// NetworkManager proxy settings.
 #[derive(Debug, Clone)]
@@ -29,7 +29,7 @@ impl From<ProxySection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for ProxySection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(ProxySection {
             browser_only: extract_field!(value, "browser-only", bool).unwrap_or(false),

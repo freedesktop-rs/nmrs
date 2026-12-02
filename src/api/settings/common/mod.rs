@@ -19,7 +19,7 @@ pub use ipv4::{
 };
 pub use ipv6::{
     AddrGenMode, DnsOptionsV6, Ip6Privacy, IpV6Section, Ipv6AddressData, Ipv6RouteData,
-    SharedDhcpRangeV6, parse_dns_v6,
+    SharedDhcpRangeV6,
 };
 pub use proxy::ProxySection;
 pub use types::BoolWithDefault;
@@ -30,7 +30,9 @@ pub use types::BoolWithDefault;
 pub use crate::IpMethod;
 
 /// Read IPv4 DNS servers from `dns-data`, falling back to NetworkManager's legacy `dns` array.
-pub fn parse_dns_v4(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, SettingsError> {
+pub(crate) fn parse_dns_v4(
+    map: &HashMap<String, OwnedValue>,
+) -> Result<Vec<String>, SettingsError> {
     if let Some(v) = map.get("dns-data")
         && let Ok(arr) = v.downcast_ref::<Array<'_>>()
     {

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
+use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
 
 use super::ethernet::EthernetSection;
@@ -34,15 +35,12 @@ pub struct VlanSection {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for VlanSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let id = extract_field!(value, "id", u32)?;
         if !(1..=4094).contains(&id) {
-            return Err(SettingsError::FromStrError(
-                id.to_string(),
-                "VLAN ID (1..=4094)",
-            ));
+            return Err(SettingsError::FromStrError(id.to_string(), "VLAN ID (1..=4094)").into());
         }
         let protocol = extract_optional_field!(value, "protocol", String)?.map(VlanProtocol::from);
         Ok(Self {

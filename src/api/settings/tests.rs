@@ -7,6 +7,7 @@ use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
     VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
 };
+use crate::ConnectionError;
 use uuid::Uuid;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -600,6 +601,17 @@ fn parse_serialize_parse_preserves_core_fields() {
 }
 
 // Invalid input handling.
+#[test]
+fn parse_failures_surface_as_settings_parse_errors() {
+    let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
+    dict.remove("802-11-wireless");
+
+    match WiFiSettings::from_raw_dict(dict) {
+        Err(ConnectionError::SettingsParse { field, .. }) => assert_eq!(field, "802-11-wireless"),
+        other => panic!("expected SettingsParse, got {other:?}"),
+    }
+}
+
 #[test]
 fn missing_required_sections_are_rejected() {
     let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);

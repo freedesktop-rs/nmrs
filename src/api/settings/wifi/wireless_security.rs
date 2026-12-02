@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError;
+use crate::ConnectionError;
 
 string_enum!(WirelessAuthAlg {
     Open => "open",
@@ -163,7 +163,7 @@ impl From<WirelessSecuritySection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSecuritySection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(WirelessSecuritySection {
             key_mgmt: WirelessSecurityKeyMgmt::from(extract_field!(value, "key-mgmt", String)?),

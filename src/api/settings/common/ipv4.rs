@@ -2,6 +2,7 @@ use std::{collections::HashMap, fmt::Display, net::Ipv4Addr, str::FromStr};
 
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
+use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
 use crate::{IpAddress, IpRoute, IpSettings};
 
@@ -222,7 +223,7 @@ impl From<IpV4Section> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
-    type Error = SettingsError;
+    type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let address_data = match value.get("address-data") {
@@ -514,7 +515,7 @@ impl Display for SharedDhcpRangeV4 {
 }
 
 impl FromStr for SharedDhcpRangeV4 {
-    type Err = SettingsError;
+    type Err = ConnectionError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let (start, end) = s.split_once(',').ok_or(SettingsError::FromStrError(
             s.to_string(),

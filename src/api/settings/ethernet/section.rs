@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError;
+use crate::ConnectionError;
 use crate::api::settings::profile::parse_string_map;
 
 use super::super::common::BoolWithDefault;
@@ -148,7 +148,7 @@ impl From<EthernetSection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let mut cloned_mac_address = None;
         if let Some(cloned_mac_address_u8) =

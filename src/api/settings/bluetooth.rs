@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError;
+use crate::ConnectionError;
 
 string_enum!(
     #[doc = "Bluetooth network role used by NetworkManager."]
@@ -23,7 +23,7 @@ pub struct BluetoothSection {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for BluetoothSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {

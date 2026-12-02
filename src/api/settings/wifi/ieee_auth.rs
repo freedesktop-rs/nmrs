@@ -2,6 +2,7 @@ use std::{collections::HashMap, path::PathBuf, str::FromStr};
 
 use zbus::zvariant::{OwnedValue, Value};
 
+use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
 
 /// Editable IEEE 802.1X authentication settings.
@@ -266,7 +267,7 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         let mut ca_cert = None;
         if let Some(ca_cert_u8) = extract_optional_vec_field!(value, "ca-cert", u8)? {

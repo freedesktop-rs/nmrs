@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::api::settings::error::SettingsError;
+use crate::ConnectionError;
 use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `vpn` settings.
@@ -114,7 +114,7 @@ impl OpenVpnOptions {
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for VpnSection {
-    type Error = SettingsError;
+    type Error = ConnectionError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {
