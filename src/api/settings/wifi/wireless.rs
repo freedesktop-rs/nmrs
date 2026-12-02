@@ -14,8 +14,9 @@ pub struct WirelessSection {
     /// bytes and not always valid UTF-8; [`ssid_lossy`](Self::ssid_lossy)
     /// gives a displayable form.
     pub ssid: Vec<u8>,
-    /// The NetworkManager `802-11-wireless.mode` property.
-    pub mode: WirelessMode,
+    /// The NetworkManager `802-11-wireless.mode` property. `None` is how a
+    /// profile that never set it reads, and means infrastructure.
+    pub mode: Option<WirelessMode>,
     /// The NetworkManager `802-11-wireless.band` property.
     pub band: Option<WirelessBand>,
     /// The NetworkManager `802-11-wireless.bssid` property.
@@ -60,7 +61,7 @@ impl From<WirelessSection> for HashMap<&str, Value<'_>> {
     fn from(value: WirelessSection) -> Self {
         let mut wifi = HashMap::new();
         insert_value!(wifi, "ssid", value.ssid);
-        insert_value!(wifi, "mode", value.mode.to_string());
+        insert_opt!(wifi, "mode", value.mode.map(|mode| mode.to_string()));
         insert_opt!(wifi, "band", value.band.map(|band| band.to_string()));
         insert_opt!(wifi, "bssid", value.bssid.map(String::into_bytes));
         insert_value!(wifi, "channel", value.channel);
@@ -103,7 +104,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSection {
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(WirelessSection {
             ssid: extract_vec_field!(value, "ssid", u8)?,
-            mode: WirelessMode::from(extract_field!(value, "mode", String)?),
+            mode: extract_optional_field!(value, "mode", String)?.map(WirelessMode::from),
             band: extract_optional_field!(value, "band", String)?.map(WirelessBand::from),
             bssid: extract_optional_vec_field!(value, "bssid", u8)?
                 .map(|v| str::from_utf8(&v).map(|s| s.to_string()))

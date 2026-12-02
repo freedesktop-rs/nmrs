@@ -6,7 +6,7 @@ use super::common::{
 };
 use super::ethernet::EthernetSettings;
 use super::fixtures;
-use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
+use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave};
 use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
     TypedSettings, VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
@@ -735,6 +735,19 @@ fn an_ssid_that_is_not_utf8_loads() {
         wifi.to_owned_dict().unwrap()["802-11-wireless"]["ssid"],
         OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap()
     );
+}
+
+#[test]
+fn a_wifi_profile_without_a_mode_loads() {
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("802-11-wireless").unwrap().remove("mode");
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi.mode, None);
+    assert!(!wifi.to_owned_dict().unwrap()["802-11-wireless"].contains_key("mode"));
+
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
+    assert_eq!(wifi.wifi.mode, Some(WirelessMode::Infrastructure));
 }
 
 #[test]
