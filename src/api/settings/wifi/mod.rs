@@ -2,7 +2,9 @@ mod ieee_auth;
 mod wireless;
 mod wireless_security;
 
-pub use ieee_auth::{IeeeAuthCert, IeeeAuthEap, IeeeAuthPhaseTwoAuth, IeeeAuthSection};
+pub use ieee_auth::{
+    IeeeAuthCert, IeeeAuthEap, IeeeAuthPhaseTwoAuth, IeeeAuthPhaseTwoAutheap, IeeeAuthSection,
+};
 pub use wireless::{
     MacAddressRandomization, WirelessBand, WirelessMode, WirelessPowersave, WirelessSection,
 };

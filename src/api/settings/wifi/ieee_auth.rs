@@ -62,7 +62,7 @@ pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.phase2-altsubject-matches` property.
     pub phase2_altsubject_matches: Vec<String>,
     /// The NetworkManager `802-1x.phase2-autheap` property.
-    pub phase2_autheap: Option<IeeeAuthEap>,
+    pub phase2_autheap: Option<IeeeAuthPhaseTwoAutheap>,
     /// The NetworkManager `802-1x.phase2-ca-cert` property.
     pub phase2_ca_cert: Option<IeeeAuthCert>,
     /// The NetworkManager `802-1x.phase2-ca-cert-password` property.
@@ -306,7 +306,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
                 String
             )?,
             phase2_autheap: extract_optional_field!(value, "phase2-autheap", String)?
-                .map(IeeeAuthEap::from),
+                .map(IeeeAuthPhaseTwoAutheap::from),
             phase2_ca_cert: extract_optional_vec_field!(value, "phase2-ca-cert", u8)?
                 .map(IeeeAuthCert::from_bytes),
             phase2_ca_cert_password: extract_optional_field!(
@@ -441,6 +441,8 @@ string_enum!(IeeeAuthEap {
     Md5 => "md5",
     Pwd => "pwd",
     Fast => "fast",
+    Sim => "sim",
+    External => "external",
 });
 
 string_enum!(IeeeAuthPhaseTwoAuth {
@@ -448,6 +450,18 @@ string_enum!(IeeeAuthPhaseTwoAuth {
     Chap => "chap",
     Mschap => "mschap",
     MschapV2 => "mschapv2",
+    Gtc => "gtc",
+    Otp => "otp",
+    Md5 => "md5",
+    Tls => "tls",
+});
+
+string_enum!(IeeeAuthPhaseTwoAutheap {
+    Md5 => "md5",
+    MschapV2 => "mschapv2",
+    Otp => "otp",
+    Gtc => "gtc",
+    Tls => "tls",
 });
 
 #[cfg(test)]

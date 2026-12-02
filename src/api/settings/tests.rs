@@ -7,7 +7,8 @@ use super::common::{
 use super::ethernet::EthernetSettings;
 use super::fixtures;
 use super::wifi::{
-    FilsMode, IeeeAuthCert, WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave,
+    FilsMode, IeeeAuthCert, IeeeAuthEap, IeeeAuthPhaseTwoAuth, IeeeAuthPhaseTwoAutheap,
+    WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave,
 };
 use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
@@ -773,6 +774,16 @@ fn enterprise_wifi_loads_with_its_certificates_and_key() {
         saved["802-1x"]["private-key"],
         bytes_val(b"file:///etc/ssl/private/client.key\0")
     );
+}
+
+#[test]
+fn inner_eap_methods_have_their_own_variants() {
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
+    let ieee = wifi.ieee_auth.as_ref().expect("802-1x section");
+
+    assert_eq!(ieee.eap, [IeeeAuthEap::Tls]);
+    assert_eq!(ieee.phase2_auth, Some(IeeeAuthPhaseTwoAuth::Gtc));
+    assert_eq!(ieee.phase2_autheap, Some(IeeeAuthPhaseTwoAutheap::MschapV2));
 }
 
 #[test]
