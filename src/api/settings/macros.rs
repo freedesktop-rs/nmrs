@@ -100,8 +100,10 @@ macro_rules! insert_value {
     };
 }
 
-/// Define a field-less enum whose variants map to integer values of `$type`,
-/// with a `Default` variant and `From` conversions in both directions.
+/// Define an enum whose variants map to integer values of `$type`, with a
+/// `Default` variant and `From` conversions in both directions. An integer
+/// with no variant of its own becomes `Other`, so a value from a newer
+/// NetworkManager is written back as it was read.
 ///
 /// Two forms are accepted:
 /// - `int_enum!(Name : u32 { A = 1, B = 2, } default A)`
@@ -120,8 +122,10 @@ macro_rules! int_enum {
         pub enum $name {
             $(
                 #[doc = concat!("NetworkManager integer value `", stringify!($value), "`.")]
-                $variant
-            ),+
+                $variant,
+            )+
+            /// A value this crate does not know; carries NetworkManager's raw integer.
+            Other($type),
         }
 
         impl Default for $name {
@@ -133,7 +137,8 @@ macro_rules! int_enum {
         impl From<$name> for $type {
             fn from(value: $name) -> Self {
                 match value {
-                    $($name::$variant => $value),+
+                    $($name::$variant => $value,)+
+                    $name::Other(other) => other,
                 }
             }
         }
@@ -141,8 +146,8 @@ macro_rules! int_enum {
         impl From<$type> for $name {
             fn from(value: $type) -> Self {
                 match value {
-                    $($value => Self::$variant),+,
-                    _ => Self::$default,
+                    $($value => Self::$variant,)+
+                    other => Self::Other(other),
                 }
             }
         }
@@ -204,4 +209,20 @@ macro_rules! string_enum {
             }
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    int_enum!(Level : u32 {
+        Low = 1,
+        High = 2,
+    } default Low);
+
+    #[test]
+    fn int_enum_keeps_a_value_it_does_not_know() {
+        assert_eq!(Level::from(2), Level::High);
+        assert_eq!(Level::from(9), Level::Other(9));
+        assert_eq!(u32::from(Level::Other(9)), 9);
+        assert_eq!(Level::default(), Level::Low);
+    }
 }
