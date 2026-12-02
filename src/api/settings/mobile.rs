@@ -95,12 +95,12 @@ impl TryFrom<&HashMap<String, OwnedValue>> for GsmSection {
             initial_eps_bearer_apn: opt!(v, "initial-eps-bearer-apn"),
             initial_eps_bearer_password: opt!(v, "initial-eps-bearer-password"),
             initial_eps_bearer_username: opt!(v, "initial-eps-bearer-username"),
-            auto_config: extract_field!(v, "auto-config", bool).unwrap_or(true),
+            auto_config: extract_field!(v, "auto-config", bool).unwrap_or(false),
             home_only: extract_field!(v, "home-only", bool).unwrap_or(false),
             initial_eps_bearer_configure: extract_field!(v, "initial-eps-bearer-configure", bool)
                 .unwrap_or(false),
             initial_eps_bearer_noauth: extract_field!(v, "initial-eps-bearer-noauth", bool)
-                .unwrap_or(false),
+                .unwrap_or(true),
             initial_eps_bearer_refuse_chap: extract_field!(
                 v,
                 "initial-eps-bearer-refuse-chap",

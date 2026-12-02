@@ -283,6 +283,35 @@ pub(crate) fn bluetooth() -> RawSettings {
     ])
 }
 
+/// A mobile broadband profile as libnm serializes it without secrets. Only
+/// the APN differs from the defaults.
+pub(crate) fn gsm() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection("Mobile", "b7e3d9c1-4a26-4f5e-8d07-1c9a6b2e5f38", "gsm", []),
+        ),
+        ("gsm", section([("apn", Value::from("internet"))])),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
+/// A CDMA profile as libnm serializes it without secrets.
+pub(crate) fn cdma() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection("CDMA", "e1a5c7f3-9b40-4d62-a8e9-0f3d7c5b1a26", "cdma", []),
+        ),
+        ("cdma", section([("number", Value::from("#777"))])),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {

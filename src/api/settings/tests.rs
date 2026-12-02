@@ -551,6 +551,14 @@ fn editing_a_wireguard_peer_keeps_its_preshared_key_flags() {
 }
 
 #[test]
+fn gsm_keys_networkmanager_leaves_out_read_as_its_defaults() {
+    let gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm loads");
+    assert_eq!(gsm.gsm.apn.as_deref(), Some("internet"));
+    assert!(!gsm.gsm.auto_config);
+    assert!(gsm.gsm.initial_eps_bearer_noauth);
+}
+
+#[test]
 fn bluetooth_settings_parse_and_round_trip_typed_fields() {
     let bdaddr = [0x00, 0x1a, 0x7d, 0xda, 0x71, 0x13];
     let settings =
@@ -999,6 +1007,8 @@ fn an_unchanged_profile_produces_an_empty_patch() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
     assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<GsmSettings>("gsm", fixtures::gsm());
+    assert_saves_unchanged::<CdmaSettings>("cdma", fixtures::cdma());
     assert_saves_unchanged::<BluetoothSettings>("bluetooth", fixtures::bluetooth());
     assert_saves_unchanged::<WireGuardSettings>("wireguard", fixtures::wireguard());
     assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
