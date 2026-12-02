@@ -16,7 +16,8 @@ string_enum!(
 );
 
 /// Typed NetworkManager `vlan` settings.
-#[derive(Debug, Clone)]
+#[non_exhaustive]
+#[derive(Debug, Default, Clone)]
 pub struct VlanSection {
     /// The NetworkManager `vlan.parent` property. A profile without one
     /// names its parent by MAC address in the `802-3-ethernet` section.
@@ -86,5 +87,19 @@ define_typed_profile! {
         vlan: VlanSection = "vlan",
         /// Optional Ethernet settings.
         ethernet: Option<EthernetSection> = "802-3-ethernet",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = VlanSection::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(VlanSection::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
     }
 }
