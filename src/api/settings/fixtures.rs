@@ -207,9 +207,9 @@ pub(crate) fn bridge_port() -> RawSettings {
 }
 
 /// A wired profile with static IPv4 and IPv6 configuration: two addresses,
-/// one of them labelled, a gateway, name servers, and routes that carry a
-/// metric and extra attributes. The daemon repeats the addresses, routes and
-/// name servers in their legacy binary form.
+/// one of them labelled, a gateway, name servers, routes that carry a metric
+/// and extra attributes, and policy routing rules. The daemon repeats the
+/// addresses, routes and name servers in their legacy binary form.
 pub(crate) fn ethernet_static() -> RawSettings {
     let ipv4 = section([
         (
@@ -261,6 +261,39 @@ pub(crate) fn ethernet_static() -> RawSettings {
             Value::from(vec![
                 vec![6_566_854u32, 24, 4_261_544_128, 150],
                 vec![7_405_771, 24, 0, 0],
+            ]),
+        ),
+        (
+            "routing-rules",
+            dicts([
+                dict([
+                    ("family", Value::from(2i32)),
+                    ("invert", Value::from(true)),
+                    ("priority", Value::from(100u32)),
+                    ("tos", Value::from(8u8)),
+                    ("ipproto", Value::from(6u8)),
+                    ("fwmark", Value::from(16u32)),
+                    ("fwmask", Value::from(255u32)),
+                    ("sport-start", Value::from(1000u16)),
+                    ("sport-end", Value::from(2000u16)),
+                    ("dport-start", Value::from(443u16)),
+                    ("from", Value::from("192.0.2.0")),
+                    ("from-len", Value::from(24u8)),
+                    ("to", Value::from("198.51.100.0")),
+                    ("to-len", Value::from(24u8)),
+                    ("iifname", Value::from("eth0")),
+                    ("oifname", Value::from("eth1")),
+                    ("table", Value::from(100u32)),
+                    ("suppress-prefixlength", Value::from(0i32)),
+                    ("uid-range-start", Value::from(1000u32)),
+                    ("uid-range-end", Value::from(2000u32)),
+                ]),
+                dict([
+                    ("family", Value::from(2i32)),
+                    ("priority", Value::from(200u32)),
+                    ("action", Value::from(6u8)),
+                    ("table", Value::from(254u32)),
+                ]),
             ]),
         ),
     ]);
@@ -315,6 +348,14 @@ pub(crate) fn ethernet_static() -> RawSettings {
                 next_hop.octets().to_vec(),
                 42u32,
             )]),
+        ),
+        (
+            "routing-rules",
+            dicts([dict([
+                ("family", Value::from(10i32)),
+                ("priority", Value::from(300u32)),
+                ("table", Value::from(200u32)),
+            ])]),
         ),
     ]);
 

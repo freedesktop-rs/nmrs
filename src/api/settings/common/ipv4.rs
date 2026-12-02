@@ -572,7 +572,7 @@ pub struct Ipv4RoutingRule {
     /// The `invert` value in a `ipv4.routing-rules` entry.
     pub invert: Option<bool>,
     /// The `ipproto` value in a `ipv4.routing-rules` entry.
-    pub ipproto: Option<String>,
+    pub ipproto: Option<u8>,
     /// The `oifname` value in a `ipv4.routing-rules` entry.
     pub oifname: Option<String>,
     /// The `priority` value in a `ipv4.routing-rules` entry.
@@ -581,8 +581,8 @@ pub struct Ipv4RoutingRule {
     pub sport_end: Option<u16>,
     /// The `sport-start` value in a `ipv4.routing-rules` entry.
     pub sport_start: Option<u16>,
-    /// The route-table lookup suppression prefix length (`supress-prefixlength`).
-    pub supress_prefixlength: Option<i32>,
+    /// The route-table lookup suppression prefix length (`suppress-prefixlength`).
+    pub suppress_prefixlength: Option<i32>,
     /// The `table` value in a `ipv4.routing-rules` entry.
     pub table: Option<u32>,
     /// The `to` value in a `ipv4.routing-rules` entry.
@@ -591,10 +591,10 @@ pub struct Ipv4RoutingRule {
     pub tos: Option<u8>,
     /// The `to-len` value in a `ipv4.routing-rules` entry.
     pub to_len: Option<u8>,
-    /// The `range-end` value in a `ipv4.routing-rules` entry.
-    pub range_end: Option<u32>,
-    /// The `range-start` value in a `ipv4.routing-rules` entry.
-    pub range_start: Option<u32>,
+    /// The `uid-range-end` value in a `ipv4.routing-rules` entry.
+    pub uid_range_end: Option<u32>,
+    /// The `uid-range-start` value in a `ipv4.routing-rules` entry.
+    pub uid_range_start: Option<u32>,
 }
 
 impl From<Ipv4RoutingRule> for HashMap<&str, Value<'_>> {
@@ -616,13 +616,13 @@ impl From<Ipv4RoutingRule> for HashMap<&str, Value<'_>> {
         insert_opt!(map, "priority", rule.priority);
         insert_opt!(map, "sport-end", rule.sport_end);
         insert_opt!(map, "sport-start", rule.sport_start);
-        insert_opt!(map, "supress-prefixlength", rule.supress_prefixlength);
+        insert_opt!(map, "suppress-prefixlength", rule.suppress_prefixlength);
         insert_opt!(map, "table", rule.table);
         insert_opt!(map, "to", rule.to);
         insert_opt!(map, "tos", rule.tos);
         insert_opt!(map, "to-len", rule.to_len);
-        insert_opt!(map, "range-end", rule.range_end);
-        insert_opt!(map, "range-start", rule.range_start);
+        insert_opt!(map, "uid-range-end", rule.uid_range_end);
+        insert_opt!(map, "uid-range-start", rule.uid_range_start);
 
         map
     }
@@ -640,18 +640,18 @@ impl Ipv4RoutingRule {
         let fwmask: Option<u32> = dict.get(&"fwmask")?;
         let iifname: Option<String> = dict.get(&"iifname")?;
         let invert: Option<bool> = dict.get(&"invert")?;
-        let ipproto: Option<String> = dict.get(&"ipproto")?;
+        let ipproto: Option<u8> = dict.get(&"ipproto")?;
         let oifname: Option<String> = dict.get(&"oifname")?;
         let priority: Option<u32> = dict.get(&"priority")?;
         let sport_end: Option<u16> = dict.get(&"sport-end")?;
         let sport_start: Option<u16> = dict.get(&"sport-start")?;
-        let supress_prefixlength: Option<i32> = dict.get(&"supress-prefixlength")?;
+        let suppress_prefixlength: Option<i32> = dict.get(&"suppress-prefixlength")?;
         let table: Option<u32> = dict.get(&"table")?;
         let to: Option<String> = dict.get(&"to")?;
         let tos: Option<u8> = dict.get(&"tos")?;
         let to_len: Option<u8> = dict.get(&"to-len")?;
-        let range_end: Option<u32> = dict.get(&"range-end")?;
-        let range_start: Option<u32> = dict.get(&"range-start")?;
+        let uid_range_end: Option<u32> = dict.get(&"uid-range-end")?;
+        let uid_range_start: Option<u32> = dict.get(&"uid-range-start")?;
 
         Ok(Ipv4RoutingRule {
             action,
@@ -669,13 +669,13 @@ impl Ipv4RoutingRule {
             priority,
             sport_end,
             sport_start,
-            supress_prefixlength,
+            suppress_prefixlength,
             table,
             to,
             tos,
             to_len,
-            range_end,
-            range_start,
+            uid_range_end,
+            uid_range_start,
         })
     }
 }

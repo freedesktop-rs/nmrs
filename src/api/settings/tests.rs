@@ -718,6 +718,39 @@ fn editing_an_address_keeps_its_label() {
     assert!(!addresses[1].contains_key("label"));
 }
 
+#[test]
+fn routing_rules_load_with_the_keys_networkmanager_sends() {
+    let mut wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    let ipv4 = wired.ipv4.as_mut().expect("ipv4 section");
+
+    let rule = &ipv4.routing_rules[0];
+    assert_eq!(rule.priority, Some(100));
+    assert_eq!(rule.ipproto, Some(6));
+    assert_eq!(rule.dport_start, Some(443));
+    assert_eq!(rule.dport_end, None);
+    assert_eq!(rule.suppress_prefixlength, Some(0));
+    assert_eq!(rule.uid_range_start, Some(1000));
+    assert_eq!(rule.uid_range_end, Some(2000));
+    assert_eq!(ipv4.routing_rules[1].action, Some(6));
+
+    ipv4.routing_rules[0].priority = Some(101);
+    let overlay = wired
+        .to_patch()
+        .expect("patch")
+        .raw_overlay
+        .expect("the rule changed");
+    let rules = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["ipv4"]["routing-rules"].try_clone().unwrap(),
+    )
+    .expect("routing-rules is aa{sv}");
+    assert_eq!(rules[0]["priority"], u32_val(101));
+    assert_eq!(rules[0]["ipproto"], OwnedValue::from(6u8));
+    assert_eq!(rules[0]["suppress-prefixlength"], i32_val(0));
+    assert_eq!(rules[0]["uid-range-start"], u32_val(1000));
+    assert_eq!(rules[0]["uid-range-end"], u32_val(2000));
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,
