@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
+use zbus::zvariant::{Array, Dict, OwnedValue, Value};
+
 use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
-use std::collections::HashMap;
-use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 /// VLAN membership attached to a bridge or bridge port.
 #[non_exhaustive]
