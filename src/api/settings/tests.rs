@@ -1097,6 +1097,41 @@ fn debug_output_redacts_wifi_keys() {
     assert_debug_redacts(&wifi, &["hunter2-psk", "wep-key-zero", "leap-secret"]);
 }
 
+#[test]
+fn debug_output_redacts_802_1x_secrets() {
+    let mut raw = fixtures::wifi_enterprise();
+    let ieee = raw.get_mut("802-1x").unwrap();
+    ieee.insert("password".into(), str_val("eap-password"));
+    ieee.insert("password-raw".into(), bytes_val(b"raw-password"));
+    ieee.insert("private-key-password".into(), str_val("key-password"));
+    ieee.insert(
+        "phase2-private-key-password".into(),
+        str_val("inner-key-password"),
+    );
+    ieee.insert("ca-cert-password".into(), str_val("ca-password"));
+    ieee.insert("client-cert-password".into(), str_val("client-password"));
+    ieee.insert("pin".into(), str_val("987654"));
+    ieee.insert(
+        "private-key".into(),
+        bytes_val(b"-----BEGIN PRIVATE KEY-----"),
+    );
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_debug_redacts(
+        &wifi,
+        &[
+            "eap-password",
+            &format!("{:?}", b"raw-password"),
+            "key-password",
+            "inner-key-password",
+            "ca-password",
+            "client-password",
+            "987654",
+            &format!("{:?}", b"-----BEGIN PRIVATE KEY-----"),
+        ],
+    );
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,

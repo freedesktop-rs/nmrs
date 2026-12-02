@@ -3,9 +3,10 @@ use std::{collections::HashMap, fmt, path::PathBuf};
 use zbus::zvariant::{OwnedValue, Value};
 
 use crate::ConnectionError;
+use crate::api::models::redact_option;
 
 /// Editable IEEE 802.1X authentication settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.eap` property.
     pub eap: Vec<IeeeAuthEap>,
@@ -101,6 +102,93 @@ pub struct IeeeAuthSection {
     pub subject_match: Option<String>,
     /// The NetworkManager `802-1x.system-ca-certs` property.
     pub system_ca_certs: bool,
+}
+
+impl fmt::Debug for IeeeAuthSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IeeeAuthSection")
+            .field("eap", &self.eap)
+            .field("anonymous_identity", &self.anonymous_identity)
+            .field("domain_match", &self.domain_match)
+            .field("identity", &self.identity)
+            .field("password", &redact_option(&self.password))
+            .field("ca_cert", &self.ca_cert)
+            .field("client_cert", &self.client_cert)
+            .field("private_key", &self.private_key)
+            .field("phase2_auth", &self.phase2_auth)
+            .field("altsubject_matches", &self.altsubject_matches)
+            .field("auth_timeout", &self.auth_timeout)
+            .field("ca_cert_password", &redact_option(&self.ca_cert_password))
+            .field("ca_cert_password_flags", &self.ca_cert_password_flags)
+            .field("ca_path", &self.ca_path)
+            .field(
+                "client_cert_password",
+                &redact_option(&self.client_cert_password),
+            )
+            .field(
+                "client_cert_password_flags",
+                &self.client_cert_password_flags,
+            )
+            .field("domain_suffix_match", &self.domain_suffix_match)
+            .field("optional", &self.optional)
+            .field("pac_file", &self.pac_file)
+            .field("password_flags", &self.password_flags)
+            .field("password_raw", &redact_option(&self.password_raw))
+            .field("password_raw_flags", &self.password_raw_flags)
+            .field("phase1_auth_flags", &self.phase1_auth_flags)
+            .field("phase1_fast_provisioning", &self.phase1_fast_provisioning)
+            .field("phase1_peaplabel", &self.phase1_peaplabel)
+            .field("phase1_peapver", &self.phase1_peapver)
+            .field("phase2_altsubject_matches", &self.phase2_altsubject_matches)
+            .field("phase2_autheap", &self.phase2_autheap)
+            .field("phase2_ca_cert", &self.phase2_ca_cert)
+            .field(
+                "phase2_ca_cert_password",
+                &redact_option(&self.phase2_ca_cert_password),
+            )
+            .field(
+                "phase2_ca_cert_password_flags",
+                &self.phase2_ca_cert_password_flags,
+            )
+            .field("phase2_ca_path", &self.phase2_ca_path)
+            .field("phase2_client_cert", &self.phase2_client_cert)
+            .field(
+                "phase2_client_cert_password",
+                &redact_option(&self.phase2_client_cert_password),
+            )
+            .field(
+                "phase2_client_cert_password_flags",
+                &self.phase2_client_cert_password_flags,
+            )
+            .field("phase2_domain_match", &self.phase2_domain_match)
+            .field(
+                "phase2_domain_suffix_match",
+                &self.phase2_domain_suffix_match,
+            )
+            .field("phase2_private_key", &self.phase2_private_key)
+            .field(
+                "phase2_private_key_password",
+                &redact_option(&self.phase2_private_key_password),
+            )
+            .field(
+                "phase2_private_key_password_flags",
+                &self.phase2_private_key_password_flags,
+            )
+            .field("phase2_subject_match", &self.phase2_subject_match)
+            .field("pin", &redact_option(&self.pin))
+            .field("pin_flags", &self.pin_flags)
+            .field(
+                "private_key_password",
+                &redact_option(&self.private_key_password),
+            )
+            .field(
+                "private_key_password_flags",
+                &self.private_key_password_flags,
+            )
+            .field("subject_match", &self.subject_match)
+            .field("system_ca_certs", &self.system_ca_certs)
+            .finish()
+    }
 }
 
 impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
