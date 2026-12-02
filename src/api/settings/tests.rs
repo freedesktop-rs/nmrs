@@ -720,6 +720,20 @@ fn editing_an_address_keeps_its_label() {
 }
 
 #[test]
+fn dns_options_with_a_value_or_an_underscore_load() {
+    let wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    assert_eq!(
+        wired.ipv4.as_ref().expect("ipv4 section").dns_options,
+        ["ndots:2", "_no-add-edns0"]
+    );
+    assert_eq!(
+        wired.ipv6.as_ref().expect("ipv6 section").dns_options,
+        ["ndots:2", "_no-add-trust-ad"]
+    );
+}
+
+#[test]
 fn routing_rules_load_with_the_keys_networkmanager_sends() {
     let mut wired =
         EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");

@@ -18,8 +18,7 @@ pub use ipv4::{
     SharedDhcpRangeV4,
 };
 pub use ipv6::{
-    AddrGenMode, DnsOptionsV6, Ip6Privacy, IpV6Section, Ipv6AddressData, Ipv6RouteData,
-    SharedDhcpRangeV6,
+    AddrGenMode, Ip6Privacy, IpV6Section, Ipv6AddressData, Ipv6RouteData, SharedDhcpRangeV6,
 };
 pub use proxy::ProxySection;
 pub use types::BoolWithDefault;

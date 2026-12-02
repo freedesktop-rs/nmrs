@@ -86,7 +86,7 @@ pub struct IpV6Section {
     /// The NetworkManager `ipv6.dns-data` property.
     pub dns_data: Vec<String>,
     /// The NetworkManager `ipv6.dns-options` property.
-    pub dns_options: Vec<DnsOptionsV6>,
+    pub dns_options: Vec<String>,
     /// The NetworkManager `ipv6.dns-priority` property.
     pub dns_priority: i32,
     /// The NetworkManager `ipv6.dns-search` property.
@@ -207,12 +207,7 @@ impl From<IpV6Section> for HashMap<&str, Value<'_>> {
         }
 
         if !value.dns_options.is_empty() {
-            let v: Vec<String> = value
-                .dns_options
-                .iter()
-                .map(DnsOptionsV6::to_string)
-                .collect();
-            insert_value!(ipv6, "dns-options", v);
+            insert_value!(ipv6, "dns-options", value.dns_options);
         }
 
         insert_value!(ipv6, "dns-priority", value.dns_priority);
@@ -351,10 +346,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV6Section {
             ),
             dhcp_timeout: extract_field!(value, "dhcp-timeout", i32).unwrap_or(0),
             dns_data: parse_dns_v6(value)?,
-            dns_options: extract_vec_field_or_default!(value, "dns-options", String)?
-                .into_iter()
-                .map(DnsOptionsV6::from)
-                .collect(),
+            dns_options: extract_vec_field_or_default!(value, "dns-options", String)?,
             dns_priority: extract_field!(value, "dns-priority", i32).unwrap_or(0),
             dns_search: extract_vec_field_or_default!(value, "dns-search", String)?,
             forwarding,
@@ -402,29 +394,6 @@ int_enum!(Ip6Privacy : i32 {
     EnabledPrefPub = 1,
     EnabledPrefTemp = 2,
 } default Unknown);
-
-string_enum!(DnsOptionsV6 {
-    Attempts => "attempts",
-    Debug => "debug",
-    Edns0 => "edns0",
-    Inet6 => "inet6",
-    Ip6Bytestring => "ip6-bytestring",
-    Ip6Dotint => "ip6-dotint",
-    Ndots => "ndots",
-    NoAAAA => "no-aaaa",
-    NoCheckNames => "no-check-names",
-    NoIp6Dotint => "no-ip6-dotint",
-    NoReload => "no-reload",
-    NoTldQuery => "no-tld-query",
-    Rotate => "rotate",
-    SingleRequest => "single-request",
-    SingleRequestReopen => "single-request-reopen",
-    Timeout => "timeout",
-    TrustAd => "trust-ad",
-    UseVc => "use-vc",
-    NoAddEdns0 => "no-add-edns0",
-    NoAddTrustAd => "no-add-trust-ad",
-});
 
 /// Start and end addresses for a shared IPv6 DHCP range.
 #[derive(Debug, Clone)]

@@ -236,6 +236,7 @@ pub(crate) fn ethernet_static() -> RawSettings {
         ),
         ("dns", Value::from(vec![16_843_009u32, 151_587_081])),
         ("dns-data", strings(["1.1.1.1", "9.9.9.9#dns.quad9.net"])),
+        ("dns-options", strings(["ndots:2", "_no-add-edns0"])),
         ("dns-search", strings(["example.com"])),
         ("gateway", Value::from("192.0.2.1")),
         ("method", Value::from("manual")),
@@ -329,6 +330,7 @@ pub(crate) fn ethernet_static() -> RawSettings {
         ),
         ("dns", Value::from(vec![dns.octets().to_vec()])),
         ("dns-data", strings(["2606:4700:4700::1111"])),
+        ("dns-options", strings(["ndots:2", "_no-add-trust-ad"])),
         ("gateway", Value::from("2001:db8::1")),
         ("method", Value::from("manual")),
         (
