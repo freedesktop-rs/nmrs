@@ -65,6 +65,11 @@ that was not edited gives an empty patch.
 again and merges the patch into it, so every key the edit left alone keeps the
 value NetworkManager has for it, including keys these structs do not model.
 
+Saving changes the stored profile. A device that is already connected with it
+keeps its configuration until the profile is activated again, except for
+`connection.zone` and `connection.metered`, which NetworkManager applies at
+once.
+
 ## Parsing from an already-loaded profile
 
 If you have already fetched a [`SavedConnection`](../api/models.md#savedconnection),
