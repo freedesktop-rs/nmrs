@@ -1,5 +1,6 @@
 use std::{collections::HashMap, net::Ipv4Addr};
 
+use super::bridge::BridgeVlan;
 use super::common::{
     BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, IpV4Section, Ipv4AddressData, LinkLocal,
     Metered,
@@ -556,6 +557,47 @@ fn gsm_keys_networkmanager_leaves_out_read_as_its_defaults() {
     assert_eq!(gsm.gsm.apn.as_deref(), Some("internet"));
     assert!(!gsm.gsm.auto_config);
     assert!(gsm.gsm.initial_eps_bearer_noauth);
+}
+
+#[test]
+fn bridge_vlans_load_as_ranges() {
+    let vlan = |start: u16, end: u16, pvid: bool, untagged: bool| -> HashMap<&str, Value<'_>> {
+        HashMap::from([
+            ("vid-start", Value::from(start)),
+            ("vid-end", Value::from(end)),
+            ("pvid", Value::from(pvid)),
+            ("untagged", Value::from(untagged)),
+        ])
+    };
+    let vlans = OwnedValue::try_from(Value::from(vec![
+        vlan(100, 200, false, true),
+        vlan(10, 10, true, false),
+    ]))
+    .unwrap();
+    let mut raw = fixtures::bridge();
+    raw.get_mut("bridge")
+        .unwrap()
+        .insert("vlans".into(), vlans.try_clone().unwrap());
+
+    let bridge = BridgeSettings::from_raw_dict(raw).expect("bridge loads");
+    assert_eq!(
+        bridge.bridge.vlans,
+        [
+            BridgeVlan {
+                vid_start: 100,
+                vid_end: 200,
+                pvid: false,
+                untagged: true,
+            },
+            BridgeVlan {
+                vid_start: 10,
+                vid_end: 10,
+                pvid: true,
+                untagged: false,
+            },
+        ]
+    );
+    assert_eq!(bridge.to_owned_dict().unwrap()["bridge"]["vlans"], vlans);
 }
 
 #[test]

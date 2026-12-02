@@ -6,8 +6,11 @@ use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 /// VLAN membership attached to a bridge or bridge port.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeVlan {
-    /// The VLAN identifier.
-    pub id: u32,
+    /// First VLAN identifier of the range (`vid-start`).
+    pub vid_start: u16,
+    /// Last VLAN identifier of the range (`vid-end`). A single VLAN has it
+    /// equal to `vid_start`.
+    pub vid_end: u16,
     /// Whether this is the port's PVID.
     pub pvid: bool,
     /// Whether frames for this VLAN leave the port untagged.
@@ -17,9 +20,12 @@ pub struct BridgeVlan {
 impl BridgeVlan {
     fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, SettingsError> {
         Ok(Self {
-            id: dict
-                .get::<_, u32>(&"id")?
-                .ok_or(SettingsError::MissingField("bridge vlan id"))?,
+            vid_start: dict
+                .get::<_, u16>(&"vid-start")?
+                .ok_or(SettingsError::MissingField("bridge vlan vid-start"))?,
+            vid_end: dict
+                .get::<_, u16>(&"vid-end")?
+                .ok_or(SettingsError::MissingField("bridge vlan vid-end"))?,
             pvid: dict.get::<_, bool>(&"pvid")?.unwrap_or(false),
             untagged: dict.get::<_, bool>(&"untagged")?.unwrap_or(false),
         })
@@ -29,7 +35,8 @@ impl BridgeVlan {
 impl From<BridgeVlan> for HashMap<&'static str, Value<'static>> {
     fn from(value: BridgeVlan) -> Self {
         HashMap::from([
-            ("id", Value::from(value.id)),
+            ("vid-start", Value::from(value.vid_start)),
+            ("vid-end", Value::from(value.vid_end)),
             ("pvid", Value::from(value.pvid)),
             ("untagged", Value::from(value.untagged)),
         ])
