@@ -608,12 +608,22 @@ fn missing_required_sections_are_rejected() {
 }
 
 #[test]
-fn invalid_enum_values_are_rejected() {
+fn unknown_enum_values_survive_a_round_trip() {
     let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
     dict.get_mut("802-11-wireless")
         .unwrap()
-        .insert("band".into(), str_val("invalid-band"));
-    assert!(WiFiSettings::from_raw_dict(dict).is_err());
+        .insert("band".into(), str_val("60GHz"));
+    dict.get_mut("connection")
+        .unwrap()
+        .insert("metered".into(), i32_val(7));
+
+    let wifi = WiFiSettings::from_raw_dict(dict).expect("unknown values load");
+    assert_eq!(wifi.wifi.band, Some(WirelessBand::Other("60GHz".into())));
+    assert_eq!(wifi.connection.metered, Metered::Other(7));
+
+    let output = wifi.to_owned_dict().unwrap();
+    assert_eq!(output["802-11-wireless"]["band"], str_val("60GHz"));
+    assert_eq!(output["connection"]["metered"], i32_val(7));
 }
 
 #[test]

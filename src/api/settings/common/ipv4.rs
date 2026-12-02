@@ -270,7 +270,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
         let mut dhcp_dscp = None;
 
         if let Some(s) = dhcp_dscp_str {
-            dhcp_dscp = Some(DhcpDscp::from_str(&s)?);
+            dhcp_dscp = Some(DhcpDscp::from(s));
         }
 
         let forwarding_int = extract_field!(value, "forwarding", i32).unwrap_or(-1);

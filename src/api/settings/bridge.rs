@@ -1,5 +1,5 @@
 use crate::api::settings::error::SettingsError;
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 /// VLAN membership attached to a bridge or bridge port.
@@ -184,8 +184,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for BridgeSection {
             multicast_query_use_ifaddr: extract_field!(value, "multicast-query-use-ifaddr", bool)
                 .unwrap_or(false),
             multicast_router: extract_optional_field!(value, "multicast-router", String)?
-                .map(|v| BridgeMulticastRouter::from_str(&v))
-                .transpose()?
+                .map(BridgeMulticastRouter::from)
                 .unwrap_or(BridgeMulticastRouter::Auto),
             multicast_snooping: extract_field!(value, "multicast-snooping", bool).unwrap_or(true),
             multicast_startup_query_count: extract_field!(
@@ -205,8 +204,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for BridgeSection {
             vlan_default_pvid: extract_field!(value, "vlan-default-pvid", u32).unwrap_or(0) as u16,
             vlan_filtering: extract_field!(value, "vlan-filtering", bool).unwrap_or(false),
             vlan_protocol: extract_optional_field!(value, "vlan-protocol", String)?
-                .map(|v| BridgeVlanProtocol::from_str(&v))
-                .transpose()?,
+                .map(BridgeVlanProtocol::from),
             vlan_stats_enabled: extract_field!(value, "vlan-stats-enabled", bool).unwrap_or(false),
             vlans,
         })

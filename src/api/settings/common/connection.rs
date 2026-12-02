@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 
 use uuid::Uuid;
 use zbus::zvariant::{OwnedValue, Value};
@@ -157,7 +157,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for ConnectionSection {
             autoconnect: extract_field!(value, "autoconnect", bool).unwrap_or(true),
             autoconnect_priority: extract_field!(value, "autoconnect-priority", i32).unwrap_or(0),
             autoconnect_retries: extract_field!(value, "autoconnect-retries", i32).unwrap_or(-1),
-            connection_type: SettingsType::from_str(&extract_field!(value, "type", String)?)?,
+            connection_type: SettingsType::from(extract_field!(value, "type", String)?),
             id: Uuid::try_parse(&extract_field!(value, "uuid", String)?)?,
             name: extract_field!(value, "id", String)?,
             autoconnect_slaves: extract_optional_field!(value, "autoconnect-slaves", i32)?,
@@ -225,4 +225,4 @@ string_enum!(SettingsType {
     WiMax => "wimax",
     Wireguard => "wireguard",
     Wpan => "wpan",
-} error "ConnectionType");
+});

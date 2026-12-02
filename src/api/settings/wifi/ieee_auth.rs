@@ -308,9 +308,9 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
 
         Ok(IeeeAuthSection {
             eap: extract_vec_field_or_default!(value, "eap", String)?
-                .iter()
-                .map(|s| IeeeAuthEap::from_str(s))
-                .collect::<Result<Vec<_>, _>>()?,
+                .into_iter()
+                .map(IeeeAuthEap::from)
+                .collect(),
             identity: extract_field!(value, "identity", String)?,
             anonymous_identity: extract_optional_field!(value, "anonymous-identity", String)?,
             domain_match: extract_optional_field!(value, "domain-match", String)?,
@@ -319,8 +319,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
             client_cert,
             private_key: extract_optional_field!(value, "private-key", String)?,
             phase2_auth: extract_optional_field!(value, "phase2-auth", String)?
-                .map(|s| IeeeAuthPhaseTwoAuth::from_str(&s))
-                .transpose()?,
+                .map(IeeeAuthPhaseTwoAuth::from),
             altsubject_matches: extract_vec_field_or_default!(value, "altsubject-matches", String)?,
             auth_timeout: extract_field!(value, "auth-timeout", i32).unwrap_or(0),
             ca_cert_password: extract_optional_field!(value, "ca-cert-password", String)?,
@@ -350,8 +349,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
                 String
             )?,
             phase2_autheap: extract_optional_field!(value, "phase2-autheap", String)?
-                .map(|s| IeeeAuthEap::from_str(&s))
-                .transpose()?,
+                .map(IeeeAuthEap::from),
             phase2_ca_cert,
             phase2_ca_cert_password: extract_optional_field!(
                 value,

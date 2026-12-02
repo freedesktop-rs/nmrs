@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 
 use zbus::zvariant::{Dict, OwnedValue, Value};
 
@@ -168,9 +168,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
             assigned_mac_address: extract_optional_field!(value, "assigned-mac-address", String)?,
             cloned_mac_address,
             auto_negotiate: extract_field!(value, "auto-negotiate", bool).unwrap_or(false),
-            duplex: extract_optional_field!(value, "duplex", String)?
-                .map(|s| Duplex::from_str(&s))
-                .transpose()?,
+            duplex: extract_optional_field!(value, "duplex", String)?.map(Duplex::from),
             generate_mac_address_mask: extract_optional_field!(
                 value,
                 "generate-mac-address-mask",
@@ -188,12 +186,9 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
                 String
             )?,
             mtu: extract_field!(value, "mtu", u32).unwrap_or(0),
-            port: extract_optional_field!(value, "port", String)?
-                .map(|s| PortType::from_str(&s))
-                .transpose()?,
+            port: extract_optional_field!(value, "port", String)?.map(PortType::from),
             s390_nettype: extract_optional_field!(value, "s390-nettype", String)?
-                .map(|s| S390NettypeType::from_str(&s))
-                .transpose()?,
+                .map(S390NettypeType::from),
             s390_options: match value.get("s390-options") {
                 Some(v) => {
                     let dict = v.downcast_ref::<Dict<'_, '_>>()?;

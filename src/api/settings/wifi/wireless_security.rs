@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -166,30 +166,27 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSecuritySection {
     type Error = SettingsError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(WirelessSecuritySection {
-            key_mgmt: WirelessSecurityKeyMgmt::from_str(&extract_field!(
-                value, "key-mgmt", String
-            )?)?,
+            key_mgmt: WirelessSecurityKeyMgmt::from(extract_field!(value, "key-mgmt", String)?),
             psk: extract_optional_field!(value, "psk", String)?,
             auth_alg: extract_optional_field!(value, "auth-alg", String)?
-                .map(|value| WirelessAuthAlg::from_str(&value))
-                .transpose()?,
+                .map(WirelessAuthAlg::from),
             fils: FilsMode::from(extract_field!(value, "fils", i32).unwrap_or(0)),
             group: extract_vec_field_or_default!(value, "group", String)?
-                .iter()
-                .map(|value| GroupCipher::from_str(value))
-                .collect::<Result<_, _>>()?,
+                .into_iter()
+                .map(GroupCipher::from)
+                .collect(),
             leap_password: extract_optional_field!(value, "leap-password", String)?,
             leap_password_flags: extract_field!(value, "leap-password-flags", u32).unwrap_or(0),
             leap_username: extract_optional_field!(value, "leap-username", String)?,
             pairwise: extract_vec_field_or_default!(value, "pairwise", String)?
-                .iter()
-                .map(|value| PairwiseCipher::from_str(value))
-                .collect::<Result<_, _>>()?,
+                .into_iter()
+                .map(PairwiseCipher::from)
+                .collect(),
             pmf: PmfMode::from(extract_field!(value, "pmf", i32).unwrap_or(0)),
             proto: extract_vec_field_or_default!(value, "proto", String)?
-                .iter()
-                .map(|value| WirelessProtocol::from_str(value))
-                .collect::<Result<_, _>>()?,
+                .into_iter()
+                .map(WirelessProtocol::from)
+                .collect(),
             psk_flags: extract_field!(value, "psk-flags", u32).unwrap_or(0),
             wep_key_type: WepKeyType::from(extract_field!(value, "wep-key-type", u32).unwrap_or(0)),
             wep_key0: extract_optional_field!(value, "wep-key0", String)?,

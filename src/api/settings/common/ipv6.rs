@@ -314,7 +314,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV6Section {
         };
 
         let dhcp_dscp_str = extract_optional_field!(value, "dhcp-dscp", String)?;
-        let dhcp_dscp = dhcp_dscp_str.map(|s| DhcpDscp::from_str(&s)).transpose()?;
+        let dhcp_dscp = dhcp_dscp_str.map(DhcpDscp::from);
 
         let forwarding_int = extract_field!(value, "forwarding", i32).unwrap_or(-1);
         let forwarding = Forwarding::from(forwarding_int);
@@ -355,9 +355,9 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV6Section {
             dhcp_timeout: extract_field!(value, "dhcp-timeout", i32).unwrap_or(0),
             dns_data: parse_dns_v6(value)?,
             dns_options: extract_vec_field_or_default!(value, "dns-options", String)?
-                .iter()
-                .map(|s| DnsOptionsV6::from_str(s))
-                .collect::<Result<Vec<_>, _>>()?,
+                .into_iter()
+                .map(DnsOptionsV6::from)
+                .collect(),
             dns_priority: extract_field!(value, "dns-priority", i32).unwrap_or(0),
             dns_search: extract_vec_field_or_default!(value, "dns-search", String)?,
             forwarding,

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -28,7 +28,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for BluetoothSection {
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {
             bdaddr: extract_field!(value, "bdaddr", String)?,
-            bt_type: BluetoothType::from_str(&extract_field!(value, "type", String)?)?,
+            bt_type: BluetoothType::from(extract_field!(value, "type", String)?),
         })
     }
 }

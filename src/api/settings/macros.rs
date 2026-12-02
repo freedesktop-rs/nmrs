@@ -154,28 +154,26 @@ macro_rules! int_enum {
     };
 }
 
-/// Define an enum with strict string representations, `Display`, and `FromStr`
-/// conversions that report invalid input as `SettingsError::FromStrError`.
+/// Define an enum with string representations, `Display`, and `From`
+/// conversions from `&str` and `String`. A string with no variant of its own
+/// becomes `Other`, so a value from a newer NetworkManager is written back as
+/// it was read.
 ///
 /// Optional derive attributes are accepted immediately before the enum name;
 /// an optional `default Variant` clause implements `Default` without requiring
 /// a `#[default]` variant attribute.
 macro_rules! string_enum {
-    ($(#[$meta:meta])* $name:ident { $($variant:ident => $value:literal),+ $(,)? } error $error_name:literal $(default $default:ident)?) => {
-        string_enum!(@impl $name, $error_name; $(#[$meta])*; { $($variant => $value),+ }; $(default $default)?);
-    };
     ($(#[$meta:meta])* $name:ident { $($variant:ident => $value:literal),+ $(,)? } $(default $default:ident)?) => {
-        string_enum!(@impl $name, stringify!($name); $(#[$meta])*; { $($variant => $value),+ }; $(default $default)?);
-    };
-    (@impl $name:ident, $error_name:expr; $(#[$meta:meta])*; { $($variant:ident => $value:literal),+ $(,)? }; $(default $default:ident)?) => {
         $(#[$meta])*
-        #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+        #[derive(Debug, Clone, PartialEq, Eq)]
         #[doc = concat!("Values for the NetworkManager `", stringify!($name), "` setting.")]
         pub enum $name {
             $(
                 #[doc = concat!("NetworkManager value `", $value, "`.")]
-                $variant
-            ),+
+                $variant,
+            )+
+            /// A value this crate does not know; carries NetworkManager's raw string.
+            Other(String),
         }
 
         $(
@@ -188,24 +186,25 @@ macro_rules! string_enum {
 
         impl ::std::fmt::Display for $name {
             fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-                let value = match self {
-                    $($name::$variant => $value),+
-                };
-                f.write_str(value)
+                f.write_str(match self {
+                    $($name::$variant => $value,)+
+                    $name::Other(other) => other,
+                })
             }
         }
 
-        impl ::std::str::FromStr for $name {
-            type Err = crate::api::settings::error::SettingsError;
-
-            fn from_str(value: &str) -> Result<Self, Self::Err> {
+        impl From<&str> for $name {
+            fn from(value: &str) -> Self {
                 match value {
-                    $($value => Ok(Self::$variant)),+,
-                    _ => Err(crate::api::settings::error::SettingsError::FromStrError(
-                        value.to_string(),
-                        $error_name,
-                    )),
+                    $($value => Self::$variant,)+
+                    other => Self::Other(other.to_string()),
                 }
+            }
+        }
+
+        impl From<String> for $name {
+            fn from(value: String) -> Self {
+                Self::from(value.as_str())
             }
         }
     };
@@ -224,5 +223,19 @@ mod tests {
         assert_eq!(Level::from(9), Level::Other(9));
         assert_eq!(u32::from(Level::Other(9)), 9);
         assert_eq!(Level::default(), Level::Low);
+    }
+
+    string_enum!(Pace {
+        Fast => "fast",
+        Slow => "slow",
+    } default Slow);
+
+    #[test]
+    fn string_enum_keeps_a_value_it_does_not_know() {
+        assert_eq!(Pace::from("fast"), Pace::Fast);
+        assert_eq!(Pace::from("brisk"), Pace::Other("brisk".into()));
+        assert_eq!(Pace::from("brisk".to_string()).to_string(), "brisk");
+        assert_eq!(Pace::Fast.to_string(), "fast");
+        assert_eq!(Pace::default(), Pace::Slow);
     }
 }

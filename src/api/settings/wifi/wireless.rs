@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -92,10 +92,8 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSection {
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(WirelessSection {
             ssid: str::from_utf8(&extract_vec_field!(value, "ssid", u8)?)?.to_string(),
-            mode: WirelessMode::from_str(&extract_field!(value, "mode", String)?)?,
-            band: extract_optional_field!(value, "band", String)?
-                .map(|value| WirelessBand::from_str(&value))
-                .transpose()?,
+            mode: WirelessMode::from(extract_field!(value, "mode", String)?),
+            band: extract_optional_field!(value, "band", String)?.map(WirelessBand::from),
             bssid: extract_optional_vec_field!(value, "bssid", u8)?
                 .map(|v| str::from_utf8(&v).map(|s| s.to_string()))
                 .transpose()?,

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -44,9 +44,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for VlanSection {
                 "VLAN ID (1..=4094)",
             ));
         }
-        let protocol = extract_optional_field!(value, "protocol", String)?
-            .map(|value| VlanProtocol::from_str(&value))
-            .transpose()?;
+        let protocol = extract_optional_field!(value, "protocol", String)?.map(VlanProtocol::from);
         Ok(Self {
             parent: extract_field!(value, "parent", String)?,
             id: id as u16,
