@@ -110,34 +110,3 @@ pub trait TypedSettings: Sized {
     /// Serialize this profile into a merge [`SettingsPatch`].
     fn to_patch(&self) -> Result<SettingsPatch, ConnectionError>;
 }
-
-macro_rules! impl_typed_settings {
-    ($($t:ty),* $(,)?) => {
-        $(
-            impl TypedSettings for $t {
-                fn from_raw_dict(
-                    settings: HashMap<String, HashMap<String, OwnedValue>>,
-                ) -> Result<Self, SettingsError> {
-                    <$t>::from_raw_dict(settings)
-                }
-
-                fn to_patch(&self) -> Result<SettingsPatch, ConnectionError> {
-                    <$t>::to_patch(self)
-                }
-            }
-        )*
-    };
-}
-
-impl_typed_settings!(
-    WiFiSettings,
-    EthernetSettings,
-    VlanSettings,
-    BluetoothSettings,
-    BondSettings,
-    BridgeSettings,
-    GsmSettings,
-    CdmaSettings,
-    VpnSettings,
-    WireGuardSettings,
-);

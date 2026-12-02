@@ -180,5 +180,20 @@ macro_rules! define_typed_profile {
                 })
             }
         }
+
+        impl $crate::api::settings::TypedSettings for $name {
+            fn from_raw_dict(
+                settings: std::collections::HashMap<
+                    String,
+                    std::collections::HashMap<String, ::zbus::zvariant::OwnedValue>,
+                >,
+            ) -> Result<Self, crate::api::settings::error::SettingsError> {
+                <$name>::from_raw_dict(settings)
+            }
+
+            fn to_patch(&self) -> Result<crate::SettingsPatch, crate::ConnectionError> {
+                <$name>::to_patch(self)
+            }
+        }
     };
 }
