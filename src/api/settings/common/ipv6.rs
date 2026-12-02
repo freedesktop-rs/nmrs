@@ -437,12 +437,7 @@ pub struct SharedDhcpRangeV6 {
 
 impl Display for SharedDhcpRangeV6 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{:?},{:?}",
-            self.start_add.to_string(),
-            self.end_add.to_string()
-        )
+        write!(f, "{},{}", self.start_add, self.end_add)
     }
 }
 
@@ -684,5 +679,16 @@ impl From<IpV6Section> for IpSettings<Ipv6Addr> {
             never_default: value.never_default,
             ignore_auto_dns: value.ignore_auto_dns,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_dhcp_range_displays_the_form_it_parses() {
+        let range: SharedDhcpRangeV6 = "fd00::100,fd00::200".parse().expect("valid range");
+        assert_eq!(range.to_string(), "fd00::100,fd00::200");
     }
 }

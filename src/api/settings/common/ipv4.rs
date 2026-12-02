@@ -522,12 +522,7 @@ pub struct SharedDhcpRangeV4 {
 
 impl Display for SharedDhcpRangeV4 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{:?},{:?}",
-            self.start_add.to_string(),
-            self.end_add.to_string()
-        )
+        write!(f, "{},{}", self.start_add, self.end_add)
     }
 }
 
@@ -791,5 +786,16 @@ impl From<IpV4Section> for IpSettings<Ipv4Addr> {
             never_default: value.never_default,
             ignore_auto_dns: value.ignore_auto_dns,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_dhcp_range_displays_the_form_it_parses() {
+        let range: SharedDhcpRangeV4 = "192.0.2.100,192.0.2.200".parse().expect("valid range");
+        assert_eq!(range.to_string(), "192.0.2.100,192.0.2.200");
     }
 }
