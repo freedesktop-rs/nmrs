@@ -456,6 +456,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
 /// An 802.1X certificate or private key, in one of the forms NetworkManager
 /// stores it. All three share one byte array on D-Bus and are told apart by
 /// their prefix.
+#[non_exhaustive]
 #[derive(Clone, PartialEq, Eq)]
 pub enum IeeeAuthCert {
     /// A file on disk. Stored as `file://`, the path, and a trailing NUL.

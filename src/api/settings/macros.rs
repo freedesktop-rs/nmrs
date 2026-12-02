@@ -117,6 +117,7 @@ macro_rules! int_enum {
     };
     ($(#[$meta:meta])* $name:ident : $type:ty { $($variant:ident = $value:literal),+ $(,)? } default $default:ident) => {
         $(#[$meta])*
+        #[non_exhaustive]
         #[derive(Debug, Copy, Clone, PartialEq, Eq)]
         #[doc = concat!("Values for the NetworkManager `", stringify!($name), "` setting.")]
         pub enum $name {
@@ -165,6 +166,7 @@ macro_rules! int_enum {
 macro_rules! string_enum {
     ($(#[$meta:meta])* $name:ident { $($variant:ident => $value:literal),+ $(,)? } $(default $default:ident)?) => {
         $(#[$meta])*
+        #[non_exhaustive]
         #[derive(Debug, Clone, PartialEq, Eq)]
         #[doc = concat!("Values for the NetworkManager `", stringify!($name), "` setting.")]
         pub enum $name {

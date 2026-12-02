@@ -1,6 +1,7 @@
 use std::fmt::Display;
 
 /// NetworkManager's three-state integer representation for default, no, or yes.
+#[non_exhaustive]
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub enum BoolWithDefault {
     /// Leave the setting at NetworkManager's default value (`-1`).
