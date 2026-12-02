@@ -79,6 +79,9 @@ pub enum ConnectionError {
 
     // Encoding
     InvalidUtf8(std::str::Utf8Error),
+
+    // Typed settings
+    SettingsParse { field: &'static str, reason: String },
 }
 ```
 
@@ -130,6 +133,7 @@ These indicate infrastructure issues:
 | `BluezUnavailable` | BlueZ not running or no Bluetooth adapters present |
 | `BluetoothToggleFailed` | Adapter exists but failed to power on/off |
 | `MalformedSavedConnection` | Saved profile is missing required keys; consider deleting it |
+| `SettingsParse` | A saved profile did not load as the requested `nmrs::settings` type; `field` names the key and `reason` says why |
 | `AgentRegistration` | Secret agent failed to register; check `context` |
 
 ### Secret Agent Errors
