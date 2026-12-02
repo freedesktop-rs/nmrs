@@ -109,6 +109,10 @@ pub(crate) fn serialize_common_profile(
     Ok(())
 }
 
+/// Converts a section to owned values, leaving out empty strings.
+///
+/// NetworkManager rejects most string keys set to `""` with "cannot be
+/// empty", so `Some(String::new())` is written the same way as `None`.
 pub(crate) fn section_to_owned<T>(section: T) -> Result<HashMap<String, OwnedValue>, SettingsError>
 where
     T: Into<HashMap<&'static str, Value<'static>>>,
@@ -116,6 +120,7 @@ where
     section
         .into()
         .into_iter()
+        .filter(|(_, value)| !matches!(value, Value::Str(text) if text.is_empty()))
         .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
         .collect()
 }

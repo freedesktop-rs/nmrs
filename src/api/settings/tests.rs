@@ -700,6 +700,28 @@ fn dropping_an_optional_section_removes_it_from_the_profile() {
     );
 }
 
+#[test]
+fn an_empty_string_is_saved_like_an_unset_field() {
+    let mut wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
+    wifi.connection.zone = Some(String::new());
+    let patch = wifi.to_patch().expect("patch");
+    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
+    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("connection")
+        .unwrap()
+        .insert("zone".into(), str_val("home"));
+    let mut wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    wifi.connection.zone = Some(String::new());
+    let patch = wifi.to_patch().expect("patch");
+    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
+    assert_eq!(
+        patch.remove,
+        vec![("connection".to_string(), "zone".to_string())]
+    );
+}
+
 // Invalid input handling.
 #[test]
 fn parse_failures_surface_as_settings_parse_errors() {
