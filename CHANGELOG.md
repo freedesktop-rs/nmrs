@@ -29,6 +29,11 @@ All notable changes to the `nmrs` crate will be documented in this file.
   `ConnectionError::SettingsParse`, naming the two types, when the profile is of
   another connection type than `T`.
   ([#602](https://github.com/freedesktop-rs/nmrs/pull/602))
+- Examples for `nmrs::settings`: `settings_inspect_wifi_settings` and
+  `settings_inspect_ethernet_settings` print saved profiles, and
+  `settings_edit_wifi_settings` and `settings_edit_ethernet_settings` edit one
+  after asking for confirmation.
+  ([#604](https://github.com/freedesktop-rs/nmrs/pull/604))
 
 ### Changed
 
