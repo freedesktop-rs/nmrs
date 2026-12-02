@@ -6,7 +6,8 @@ use crate::ConnectionError;
 use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `bond` settings.
-#[derive(Debug, Clone)]
+#[non_exhaustive]
+#[derive(Debug, Default, Clone)]
 pub struct BondSection {
     /// Bond option names and their string values.
     pub options: HashMap<String, String>,
