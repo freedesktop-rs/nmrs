@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{Dict, OwnedValue, Value};
+use zbus::zvariant::{OwnedValue, Value};
 
 use crate::api::settings::error::SettingsError;
+use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `vpn` settings.
 #[derive(Debug, Clone)]
@@ -125,31 +126,6 @@ impl TryFrom<&HashMap<String, OwnedValue>> for VpnSection {
             secrets: parse_string_map(value, "secrets")?,
         })
     }
-}
-
-fn parse_string_map(
-    value: &HashMap<String, OwnedValue>,
-    key: &'static str,
-) -> Result<HashMap<String, String>, SettingsError> {
-    let Some(raw) = value.get(key) else {
-        return Ok(HashMap::new());
-    };
-    let dict = raw
-        .downcast_ref::<Dict<'_, '_>>()
-        .map_err(|_| SettingsError::FailedDowncast((key, "Dict")))?;
-    let mut result = HashMap::new();
-    for (raw_key, raw_value) in dict.iter() {
-        let map_key = match raw_key {
-            Value::Str(value) => value.to_string(),
-            _ => return Err(SettingsError::FailedDowncast((key, "string key"))),
-        };
-        let map_value = match raw_value {
-            Value::Str(value) => value.to_string(),
-            _ => return Err(SettingsError::FailedDowncast((key, "string value"))),
-        };
-        result.insert(map_key, map_value);
-    }
-    Ok(result)
 }
 
 impl From<VpnSection> for HashMap<&'static str, Value<'static>> {

@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{Dict, OwnedValue, Value};
+use zbus::zvariant::{OwnedValue, Value};
 
 use crate::api::settings::error::SettingsError;
+use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `bond` settings.
 #[derive(Debug, Clone)]
@@ -15,31 +16,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for BondSection {
     type Error = SettingsError;
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
-        let options = match value.get("options") {
-            Some(value) => {
-                let dict = value
-                    .downcast_ref::<Dict<'_, '_>>()
-                    .map_err(|_| SettingsError::FailedDowncast(("options", "Dict")))?;
-                let mut result = HashMap::new();
-                for (key, value) in dict.iter() {
-                    let key = match key {
-                        Value::Str(value) => value.to_string(),
-                        _ => {
-                            return Err(SettingsError::FailedDowncast(("options", "string key")));
-                        }
-                    };
-                    let value = match value {
-                        Value::Str(value) => value.to_string(),
-                        _ => {
-                            return Err(SettingsError::FailedDowncast(("options", "string value")));
-                        }
-                    };
-                    result.insert(key, value);
-                }
-                result
-            }
-            None => HashMap::new(),
-        };
+        let options = parse_string_map(value, "options")?;
         Ok(Self { options })
     }
 }

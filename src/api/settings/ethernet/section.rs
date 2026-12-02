@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{Dict, OwnedValue, Value};
+use zbus::zvariant::{OwnedValue, Value};
 
 use crate::api::settings::error::SettingsError;
+use crate::api::settings::profile::parse_string_map;
 
 use super::super::common::BoolWithDefault;
 
@@ -189,35 +190,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
             port: extract_optional_field!(value, "port", String)?.map(PortType::from),
             s390_nettype: extract_optional_field!(value, "s390-nettype", String)?
                 .map(S390NettypeType::from),
-            s390_options: match value.get("s390-options") {
-                Some(v) => {
-                    let dict = v.downcast_ref::<Dict<'_, '_>>()?;
-                    let mut map = HashMap::new();
-                    for (k, val) in dict.iter() {
-                        let key = match k {
-                            Value::Str(s) => s.to_string(),
-                            _ => {
-                                return Err(SettingsError::FailedDowncast((
-                                    "s390-options",
-                                    "string key",
-                                )));
-                            }
-                        };
-                        let val_str = match val {
-                            Value::Str(s) => s.to_string(),
-                            _ => {
-                                return Err(SettingsError::FailedDowncast((
-                                    "s390-options",
-                                    "string value",
-                                )));
-                            }
-                        };
-                        map.insert(key, val_str);
-                    }
-                    map
-                }
-                None => HashMap::new(),
-            },
+            s390_options: parse_string_map(value, "s390-options")?,
             s390_subchannels: extract_vec_field_or_default!(value, "s390-subchannels", String)?,
             speed: extract_field!(value, "speed", u32).unwrap_or(0),
             wake_on_lan: extract_field!(value, "wake-on-lan", u32).unwrap_or(1),

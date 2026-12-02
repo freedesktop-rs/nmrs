@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{Dict, OwnedValue, Value};
 
 use super::common::{ConnectionSection, IpV4Section, IpV6Section, ProxySection};
 use crate::api::settings::error::SettingsError;
@@ -63,6 +63,32 @@ where
         .into_iter()
         .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
         .collect()
+}
+
+/// Reads the `a{ss}` value at `key`, or an empty map when the key is absent.
+pub(crate) fn parse_string_map(
+    value: &HashMap<String, OwnedValue>,
+    key: &'static str,
+) -> Result<HashMap<String, String>, SettingsError> {
+    let Some(raw) = value.get(key) else {
+        return Ok(HashMap::new());
+    };
+    let dict = raw
+        .downcast_ref::<Dict<'_, '_>>()
+        .map_err(|_| SettingsError::FailedDowncast((key, "Dict")))?;
+    let mut result = HashMap::new();
+    for (raw_key, raw_value) in dict.iter() {
+        let map_key = match raw_key {
+            Value::Str(value) => value.to_string(),
+            _ => return Err(SettingsError::FailedDowncast((key, "string key"))),
+        };
+        let map_value = match raw_value {
+            Value::Str(value) => value.to_string(),
+            _ => return Err(SettingsError::FailedDowncast((key, "string value"))),
+        };
+        result.insert(map_key, map_value);
+    }
+    Ok(result)
 }
 
 /// Defines the profile type for one connection type: the shared `connection`,
