@@ -6,7 +6,8 @@ use crate::ConnectionError;
 use crate::api::models::redact_option;
 
 /// Editable IEEE 802.1X authentication settings.
-#[derive(Clone)]
+#[non_exhaustive]
+#[derive(Clone, Default)]
 pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.eap` property.
     pub eap: Vec<IeeeAuthEap>,
@@ -556,6 +557,15 @@ string_enum!(IeeeAuthPhaseTwoAutheap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = IeeeAuthSection::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(IeeeAuthSection::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
+    }
 
     #[test]
     fn certificates_keep_the_form_they_were_stored_in() {

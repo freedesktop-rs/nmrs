@@ -50,6 +50,7 @@ int_enum!(WepKeyType: u32 {
 } default NotSpecified);
 
 /// Editable Wi-Fi security settings.
+#[non_exhaustive]
 #[derive(Clone)]
 pub struct WirelessSecuritySection {
     /// The NetworkManager `802-11-wireless-security.key-mgmt` property.
@@ -94,6 +95,36 @@ pub struct WirelessSecuritySection {
     /// set of flags: `0x1` disabled, `0x2` any method, `0x4` push button,
     /// `0x8` PIN. `0` leaves the choice to NetworkManager.
     pub wps_method: u32,
+}
+
+impl WirelessSecuritySection {
+    /// A section using `key_mgmt`, with every other key at NetworkManager's
+    /// default.
+    #[must_use]
+    pub fn new(key_mgmt: WirelessSecurityKeyMgmt) -> Self {
+        Self {
+            key_mgmt,
+            psk: None,
+            auth_alg: None,
+            fils: FilsMode::Default,
+            group: Vec::new(),
+            leap_password: None,
+            leap_password_flags: 0,
+            leap_username: None,
+            pairwise: Vec::new(),
+            pmf: PmfMode::Default,
+            proto: Vec::new(),
+            psk_flags: 0,
+            wep_key_type: WepKeyType::NotSpecified,
+            wep_key0: None,
+            wep_key1: None,
+            wep_key2: None,
+            wep_key3: None,
+            wep_key_flags: 0,
+            wep_tx_keyidx: 0,
+            wps_method: 0,
+        }
+    }
 }
 
 impl fmt::Debug for WirelessSecuritySection {
@@ -235,3 +266,23 @@ string_enum!(WirelessSecurityKeyMgmt {
     WpaEap => "wpa-eap",
     WpaEapSuiteB192 => "wpa-eap-suite-b-192",
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_is_what_a_section_with_only_key_mgmt_parses_to() {
+        let stored = HashMap::from([(
+            "key-mgmt".to_string(),
+            OwnedValue::try_from(Value::from("sae")).expect("owned key-mgmt"),
+        )]);
+        let parsed = WirelessSecuritySection::try_from(&stored).expect("section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(WirelessSecuritySection::new(
+                WirelessSecurityKeyMgmt::Sae
+            )),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
+    }
+}

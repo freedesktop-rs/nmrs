@@ -8,6 +8,7 @@ use crate::ConnectionError;
 use super::super::common::BoolWithDefault;
 
 /// Editable NetworkManager Wi-Fi settings.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct WirelessSection {
     /// The NetworkManager `802-11-wireless.ssid` property. An SSID is raw
@@ -56,6 +57,31 @@ pub struct WirelessSection {
 }
 
 impl WirelessSection {
+    /// A section for the network `ssid`, with every other key at
+    /// NetworkManager's default.
+    #[must_use]
+    pub fn new(ssid: impl Into<Vec<u8>>) -> Self {
+        Self {
+            ssid: ssid.into(),
+            mode: None,
+            band: None,
+            bssid: None,
+            channel: 0,
+            cloned_mac_address: None,
+            assigned_mac_address: None,
+            generate_mac_address_mask: None,
+            hidden: false,
+            mac_address: None,
+            mac_address_blacklist: Vec::new(),
+            mac_address_randomization: MacAddressRandomization::Default,
+            mtu: 0,
+            powersave: WirelessPowersave::Default,
+            tx_power: 0,
+            wake_on_wlan: 1,
+            ap_isolation: BoolWithDefault::Default,
+        }
+    }
+
     /// The SSID as text for display, with invalid UTF-8 replaced by `U+FFFD`.
     #[must_use]
     pub fn ssid_lossy(&self) -> Cow<'_, str> {
@@ -161,3 +187,21 @@ int_enum!(WirelessPowersave : u32 {
     Disable = 2,
     Enable = 3,
 } default Default);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_is_what_a_section_with_only_an_ssid_parses_to() {
+        let stored = HashMap::from([(
+            "ssid".to_string(),
+            OwnedValue::try_from(Value::from(b"Home".to_vec())).expect("owned ssid"),
+        )]);
+        let parsed = WirelessSection::try_from(&stored).expect("section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(WirelessSection::new(*b"Home")),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
+    }
+}
