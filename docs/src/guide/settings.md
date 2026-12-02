@@ -92,15 +92,22 @@ secrets with the ones in that update. nmrs has no call that reads saved secrets
 back, so on a profile with several secrets, set each of them in the same edit
 from values you already have.
 
-## Parsing from an already-loaded profile
+## Parsing a `SavedConnection` you already have
 
-If you have already fetched a [`SavedConnection`](../api/models.md#savedconnection),
-reuse its cached raw settings to avoid an extra D-Bus round trip:
+A [`SavedConnection`](../api/models.md#savedconnection) from
+`list_saved_connections` or `get_saved_connection` keeps the settings it was
+decoded from. `parse_settings` reads those, so it makes no D-Bus call, where
+`nm.settings(uuid)` would fetch the profile again:
 
 ```rust
 use nmrs::settings::WiFiSettings;
 
-let wifi: WiFiSettings = saved.parse_settings()?;
+for saved in nm.list_saved_connections().await? {
+    if saved.connection_type == "802-11-wireless" {
+        let wifi: WiFiSettings = saved.parse_settings()?;
+        println!("{}: {}", saved.id, wifi.wifi.ssid_lossy());
+    }
+}
 ```
 
 ## Error handling
