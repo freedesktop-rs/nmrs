@@ -772,6 +772,31 @@ fn wifi_mac_addresses_are_raw_bytes() {
 }
 
 #[test]
+fn ethernet_mac_addresses_are_raw_bytes() {
+    let mac = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
+    let cloned = [0x02, 0x00, 0x00, 0x00, 0xaa, 0xff];
+    let mut raw = fixtures::ethernet_static();
+    let ethernet = raw.get_mut("802-3-ethernet").unwrap();
+    ethernet.insert("mac-address".into(), bytes_val(&mac));
+    ethernet.insert("cloned-mac-address".into(), bytes_val(&cloned));
+    ethernet.insert("assigned-mac-address".into(), str_val("02:00:00:00:AA:FF"));
+
+    let wired = EthernetSettings::from_raw_dict(raw).expect("ethernet loads");
+    assert_eq!(wired.ethernet.mac_address.as_deref(), Some(&mac[..]));
+    assert_eq!(
+        wired.ethernet.cloned_mac_address.as_deref(),
+        Some(&cloned[..])
+    );
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    assert_eq!(saved["802-3-ethernet"]["mac-address"], bytes_val(&mac));
+    assert_eq!(
+        saved["802-3-ethernet"]["cloned-mac-address"],
+        bytes_val(&cloned)
+    );
+}
+
+#[test]
 fn a_wifi_profile_without_a_mode_loads() {
     let mut raw = fixtures::wifi_psk();
     raw.get_mut("802-11-wireless").unwrap().remove("mode");

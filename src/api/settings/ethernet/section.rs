@@ -29,18 +29,24 @@ string_enum!(S390NettypeType {
 pub struct EthernetSection {
     /// The NetworkManager `802-3-ethernet.accept-all-mac-addresses` property.
     pub accept_all_mac_addresses: BoolWithDefault,
-    /// The NetworkManager `802-3-ethernet.assigned-mac-address` property.
+    /// The NetworkManager `802-3-ethernet.assigned-mac-address` property: a
+    /// MAC address in text form, or one of `preserve`, `permanent`, `random`
+    /// and `stable`.
     pub assigned_mac_address: Option<String>,
-    /// The NetworkManager `802-3-ethernet.cloned-mac-address` property.
-    pub cloned_mac_address: Option<String>,
+    /// The NetworkManager `802-3-ethernet.cloned-mac-address` property, as
+    /// six raw bytes. NetworkManager deprecated it on D-Bus for
+    /// [`assigned_mac_address`](Self::assigned_mac_address) and sends both;
+    /// a patch that sets the assigned address replaces this one.
+    pub cloned_mac_address: Option<Vec<u8>>,
     /// The NetworkManager `802-3-ethernet.auto-negotiate` property.
     pub auto_negotiate: bool,
     /// The NetworkManager `802-3-ethernet.duplex` property.
     pub duplex: Option<Duplex>,
     /// The NetworkManager `802-3-ethernet.generate-mac-address-mask` property.
     pub generate_mac_address_mask: Option<String>,
-    /// The NetworkManager `802-3-ethernet.mac-address` property.
-    pub mac_address: Option<String>,
+    /// The NetworkManager `802-3-ethernet.mac-address` property, as six raw
+    /// bytes.
+    pub mac_address: Option<Vec<u8>>,
     /// The NetworkManager `802-3-ethernet.mac-address-blacklist` property.
     pub mac_address_blacklist: Vec<String>,
     /// The NetworkManager `802-3-ethernet.mac-address-denylist` property.
@@ -79,11 +85,7 @@ impl From<EthernetSection> for HashMap<&str, Value<'_>> {
 
         insert_value!(ethernet, "auto-negotiate", value.auto_negotiate);
 
-        insert_opt!(
-            ethernet,
-            "cloned-mac-address",
-            value.cloned_mac_address.map(String::into_bytes)
-        );
+        insert_opt!(ethernet, "cloned-mac-address", value.cloned_mac_address);
 
         insert_opt!(
             ethernet,
@@ -97,11 +99,7 @@ impl From<EthernetSection> for HashMap<&str, Value<'_>> {
             value.generate_mac_address_mask
         );
 
-        insert_opt!(
-            ethernet,
-            "mac-address",
-            value.mac_address.map(String::into_bytes)
-        );
+        insert_opt!(ethernet, "mac-address", value.mac_address);
 
         if !value.mac_address_blacklist.is_empty() {
             insert_value!(
@@ -150,24 +148,12 @@ impl From<EthernetSection> for HashMap<&str, Value<'_>> {
 impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
     type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
-        let mut cloned_mac_address = None;
-        if let Some(cloned_mac_address_u8) =
-            extract_optional_vec_field!(value, "cloned-mac-address", u8)?
-        {
-            cloned_mac_address = Some(str::from_utf8(&cloned_mac_address_u8)?.into());
-        }
-
-        let mut mac_address = None;
-        if let Some(mac_address_u8) = extract_optional_vec_field!(value, "mac-address", u8)? {
-            mac_address = Some(str::from_utf8(&mac_address_u8)?.into());
-        }
-
         Ok(EthernetSection {
             accept_all_mac_addresses: BoolWithDefault::from(
                 extract_field!(value, "accept-all-mac-addresses", i32).unwrap_or(-1),
             ),
             assigned_mac_address: extract_optional_field!(value, "assigned-mac-address", String)?,
-            cloned_mac_address,
+            cloned_mac_address: extract_optional_vec_field!(value, "cloned-mac-address", u8)?,
             auto_negotiate: extract_field!(value, "auto-negotiate", bool).unwrap_or(false),
             duplex: extract_optional_field!(value, "duplex", String)?.map(Duplex::from),
             generate_mac_address_mask: extract_optional_field!(
@@ -175,7 +161,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
                 "generate-mac-address-mask",
                 String
             )?,
-            mac_address,
+            mac_address: extract_optional_vec_field!(value, "mac-address", u8)?,
             mac_address_blacklist: extract_vec_field_or_default!(
                 value,
                 "mac-address-blacklist",
