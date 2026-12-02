@@ -70,6 +70,19 @@ keeps its configuration until the profile is activated again, except for
 `connection.zone` and `connection.metered`, which NetworkManager applies at
 once.
 
+## Secrets
+
+NetworkManager does not return secrets when a profile is read, so fields such
+as `wifi_security.psk`, `ieee_auth.password`, and `wireguard.private_key` load
+as `None`. A field that is still `None` when the profile is saved is not a
+change, so the saved secret stays.
+
+Setting a secret is the one edit that does not leave the other keys alone. When
+an update carries any secret, NetworkManager replaces all of the profile's
+secrets with the ones in that update. nmrs has no call that reads saved secrets
+back, so on a profile with several secrets, set each of them in the same edit
+from values you already have.
+
 ## Parsing from an already-loaded profile
 
 If you have already fetched a [`SavedConnection`](../api/models.md#savedconnection),
