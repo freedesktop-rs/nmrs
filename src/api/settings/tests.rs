@@ -26,9 +26,11 @@ fn str_val(value: &str) -> OwnedValue {
 fn u32_val(value: u32) -> OwnedValue {
     OwnedValue::from(value)
 }
+
 fn i32_val(value: i32) -> OwnedValue {
     OwnedValue::from(value)
 }
+
 fn bool_val(value: bool) -> OwnedValue {
     OwnedValue::from(value)
 }
@@ -164,6 +166,139 @@ fn wifi_to_owned_dict_round_trips_basic_fields() {
 }
 
 #[test]
+fn an_ssid_that_is_not_utf8_loads() {
+    let ssid = b"Corp\xff\xfeNet";
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("802-11-wireless").unwrap().insert(
+        "ssid".into(),
+        OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap(),
+    );
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi.ssid, ssid);
+    assert_eq!(wifi.wifi.ssid_lossy(), "Corp\u{fffd}\u{fffd}Net");
+    assert_eq!(
+        wifi.to_owned_dict().unwrap()["802-11-wireless"]["ssid"],
+        OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap()
+    );
+}
+
+#[test]
+fn a_wifi_profile_without_a_mode_loads() {
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("802-11-wireless").unwrap().remove("mode");
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi.mode, None);
+    assert!(!wifi.to_owned_dict().unwrap()["802-11-wireless"].contains_key("mode"));
+
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
+    assert_eq!(wifi.wifi.mode, Some(WirelessMode::Infrastructure));
+}
+
+#[test]
+fn wifi_mac_addresses_are_raw_bytes() {
+    let bssid = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
+    let mac = [0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb];
+    let cloned = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
+    let mut raw = fixtures::wifi_psk();
+    let wireless = raw.get_mut("802-11-wireless").unwrap();
+    wireless.insert("bssid".into(), bytes_val(&bssid));
+    wireless.insert("mac-address".into(), bytes_val(&mac));
+    wireless.insert("cloned-mac-address".into(), bytes_val(&cloned));
+    wireless.insert("assigned-mac-address".into(), str_val("02:00:00:00:00:01"));
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi.bssid.as_deref(), Some(&bssid[..]));
+    assert_eq!(wifi.wifi.mac_address.as_deref(), Some(&mac[..]));
+    assert_eq!(wifi.wifi.cloned_mac_address.as_deref(), Some(&cloned[..]));
+    assert_eq!(
+        wifi.wifi.assigned_mac_address.as_deref(),
+        Some("02:00:00:00:00:01")
+    );
+
+    let saved = wifi.to_owned_dict().expect("serializes");
+    assert_eq!(saved["802-11-wireless"]["bssid"], bytes_val(&bssid));
+    assert_eq!(saved["802-11-wireless"]["mac-address"], bytes_val(&mac));
+    assert_eq!(
+        saved["802-11-wireless"]["cloned-mac-address"],
+        bytes_val(&cloned)
+    );
+}
+
+#[test]
+fn wps_method_keeps_combined_flags() {
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("802-11-wireless-security")
+        .unwrap()
+        .insert("wps-method".into(), u32_val(0x2 | 0x4));
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi_security.as_ref().unwrap().wps_method, 6);
+    assert_eq!(
+        wifi.to_owned_dict().unwrap()["802-11-wireless-security"]["wps-method"],
+        u32_val(6)
+    );
+}
+
+#[test]
+fn enterprise_wifi_loads_with_its_certificates_and_key() {
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
+    let ieee = wifi.ieee_auth.as_ref().expect("802-1x section");
+
+    assert_eq!(
+        ieee.ca_cert,
+        Some(IeeeAuthCert::Path("/etc/ssl/certs/ca.pem".into()))
+    );
+    assert_eq!(
+        ieee.client_cert,
+        Some(IeeeAuthCert::Pkcs11(
+            "pkcs11:token=corp;object=client".into()
+        ))
+    );
+    assert_eq!(
+        ieee.private_key,
+        Some(IeeeAuthCert::Path("/etc/ssl/private/client.key".into()))
+    );
+    assert_eq!(ieee.phase2_private_key, None);
+
+    let saved = wifi.to_owned_dict().expect("serializes");
+    assert_eq!(
+        saved["802-1x"]["ca-cert"],
+        bytes_val(b"file:///etc/ssl/certs/ca.pem\0")
+    );
+    assert_eq!(
+        saved["802-1x"]["private-key"],
+        bytes_val(b"file:///etc/ssl/private/client.key\0")
+    );
+}
+
+#[test]
+fn inner_eap_methods_have_their_own_variants() {
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
+    let ieee = wifi.ieee_auth.as_ref().expect("802-1x section");
+
+    assert_eq!(ieee.eap, [IeeeAuthEap::Tls]);
+    assert_eq!(ieee.phase2_auth, Some(IeeeAuthPhaseTwoAuth::Gtc));
+    assert_eq!(ieee.phase2_autheap, Some(IeeeAuthPhaseTwoAutheap::MschapV2));
+}
+
+#[test]
+fn an_802_1x_section_without_an_identity_loads() {
+    let mut raw = fixtures::wifi_enterprise();
+    raw.get_mut("802-1x").unwrap().remove("identity");
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.ieee_auth.as_ref().unwrap().identity, None);
+
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
+    assert_eq!(
+        wifi.ieee_auth.as_ref().unwrap().identity.as_deref(),
+        Some("user@example.com")
+    );
+}
+
+#[test]
 fn ethernet_settings_minimal() {
     let mut dict = fixtures::ethernet();
     dict.get_mut("802-3-ethernet")
@@ -197,6 +332,45 @@ fn ethernet_accept_all_mac_addresses_parses_as_ternary_int() {
             .unwrap(),
         &i32_val(1)
     );
+}
+
+#[test]
+fn ethernet_mac_addresses_are_raw_bytes() {
+    let mac = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
+    let cloned = [0x02, 0x00, 0x00, 0x00, 0xaa, 0xff];
+    let mut raw = fixtures::ethernet_static();
+    let ethernet = raw.get_mut("802-3-ethernet").unwrap();
+    ethernet.insert("mac-address".into(), bytes_val(&mac));
+    ethernet.insert("cloned-mac-address".into(), bytes_val(&cloned));
+    ethernet.insert("assigned-mac-address".into(), str_val("02:00:00:00:AA:FF"));
+
+    let wired = EthernetSettings::from_raw_dict(raw).expect("ethernet loads");
+    assert_eq!(wired.ethernet.mac_address.as_deref(), Some(&mac[..]));
+    assert_eq!(
+        wired.ethernet.cloned_mac_address.as_deref(),
+        Some(&cloned[..])
+    );
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    assert_eq!(saved["802-3-ethernet"]["mac-address"], bytes_val(&mac));
+    assert_eq!(
+        saved["802-3-ethernet"]["cloned-mac-address"],
+        bytes_val(&cloned)
+    );
+}
+
+#[test]
+fn port_profiles_load_without_ip_sections() {
+    let port =
+        EthernetSettings::from_raw_dict(fixtures::bridge_port()).expect("port profile loads");
+    assert!(port.ipv4.is_none());
+    assert!(port.ipv6.is_none());
+    assert!(port.proxy.is_none());
+    assert_eq!(port.connection.master.as_deref(), Some("br0"));
+
+    let saved = port.to_owned_dict().expect("port profile serializes");
+    assert!(!saved.contains_key("ipv4"));
+    assert!(!saved.contains_key("ipv6"));
 }
 
 #[test]
@@ -349,20 +523,6 @@ fn parses_finite_values_as_enums() {
 }
 
 #[test]
-fn rejects_invalid_ip_prefixes() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("invalid", uuid, b"invalid", "auto", &[], &[]);
-    let mut address = HashMap::new();
-    address.insert("address", Value::from("192.0.2.1".to_string()));
-    address.insert("prefix", Value::from(33_u32));
-    dict.get_mut("ipv4").unwrap().insert(
-        "address-data".to_string(),
-        OwnedValue::try_from(Value::from(vec![address])).unwrap(),
-    );
-    assert!(WiFiSettings::from_raw_dict(dict).is_err());
-}
-
-#[test]
 fn ternary_values_round_trip_to_networkmanager_integers() {
     assert_eq!(i32::from(BoolWithDefault::Default), -1);
     assert_eq!(i32::from(BoolWithDefault::No), 0);
@@ -371,6 +531,132 @@ fn ternary_values_round_trip_to_networkmanager_integers() {
     assert_eq!(BoolWithDefault::from(0), BoolWithDefault::No);
     assert_eq!(BoolWithDefault::from(1), BoolWithDefault::Yes);
     assert_eq!(BoolWithDefault::from(99), BoolWithDefault::Default);
+}
+
+#[test]
+fn link_local_uses_libnm_values() {
+    for (wire, expected) in [
+        (0, LinkLocal::Default),
+        (1, LinkLocal::Auto),
+        (2, LinkLocal::Disabled),
+        (3, LinkLocal::Enabled),
+        (4, LinkLocal::Fallback),
+    ] {
+        let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
+        dict.get_mut("ipv4")
+            .unwrap()
+            .insert("link-local".into(), i32_val(wire));
+
+        let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
+        assert_eq!(wifi.ipv4.as_ref().unwrap().link_local, expected);
+        assert_eq!(
+            wifi.to_owned_dict().unwrap()["ipv4"]["link-local"],
+            i32_val(wire)
+        );
+    }
+}
+
+#[test]
+fn static_routes_load_with_their_destination() {
+    let wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+
+    let ipv4 = wired.ipv4.as_ref().expect("ipv4 section");
+    assert_eq!(ipv4.route_data.len(), 2);
+    assert_eq!(ipv4.route_data[0].dest, Ipv4Addr::new(198, 51, 100, 0));
+    assert_eq!(ipv4.route_data[0].prefix, 24);
+    assert_eq!(
+        ipv4.route_data[0].next_hop,
+        Some(Ipv4Addr::new(192, 0, 2, 254))
+    );
+    assert_eq!(ipv4.route_data[1].dest, Ipv4Addr::new(203, 0, 113, 0));
+    assert_eq!(ipv4.route_data[1].next_hop, None);
+
+    let ipv6 = wired.ipv6.as_ref().expect("ipv6 section");
+    assert_eq!(ipv6.route_data.len(), 1);
+    assert_eq!(ipv6.route_data[0].dest.to_string(), "2001:db8:1::");
+    assert_eq!(ipv6.route_data[0].prefix, 64);
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    for (section, dest) in [("ipv4", "198.51.100.0"), ("ipv6", "2001:db8:1::")] {
+        let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
+            saved[section]["route-data"].try_clone().unwrap(),
+        )
+        .expect("route-data is aa{sv}");
+        assert_eq!(routes[0]["dest"], str_val(dest), "{section}");
+        assert!(!routes[0].contains_key("address"), "{section}");
+    }
+}
+
+#[test]
+fn static_routes_keep_their_metric() {
+    let wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    let ipv4 = wired.ipv4.clone().expect("ipv4 section");
+    let ipv6 = wired.ipv6.as_ref().expect("ipv6 section");
+
+    assert_eq!(ipv4.route_data[0].metric, Some(150));
+    assert_eq!(ipv4.route_data[1].metric, None);
+    assert_eq!(ipv6.route_data[0].metric, Some(42));
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
+        saved["ipv4"]["route-data"].try_clone().unwrap(),
+    )
+    .expect("route-data is aa{sv}");
+    assert_eq!(routes[0]["metric"], u32_val(150));
+    assert!(!routes[1].contains_key("metric"));
+
+    let decoded = crate::IpSettings::from(ipv4);
+    assert_eq!(decoded.routes[0].metric, Some(150));
+    assert_eq!(IpV4Section::from(decoded).route_data[0].metric, Some(150));
+}
+
+#[test]
+fn dns_options_with_a_value_or_an_underscore_load() {
+    let wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    assert_eq!(
+        wired.ipv4.as_ref().expect("ipv4 section").dns_options,
+        ["ndots:2", "_no-add-edns0"]
+    );
+    assert_eq!(
+        wired.ipv6.as_ref().expect("ipv6 section").dns_options,
+        ["ndots:2", "_no-add-trust-ad"]
+    );
+}
+
+#[test]
+fn routing_rules_load_with_the_keys_networkmanager_sends() {
+    let mut wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    let ipv4 = wired.ipv4.as_mut().expect("ipv4 section");
+
+    let rule = &ipv4.routing_rules[0];
+    assert_eq!(rule.priority, Some(100));
+    assert_eq!(rule.ipproto, Some(6));
+    assert_eq!(rule.dport_start, Some(443));
+    assert_eq!(rule.dport_end, None);
+    assert_eq!(rule.suppress_prefixlength, Some(0));
+    assert_eq!(rule.uid_range_start, Some(1000));
+    assert_eq!(rule.uid_range_end, Some(2000));
+    assert_eq!(ipv4.routing_rules[1].action, Some(6));
+
+    ipv4.routing_rules[0].priority = Some(101);
+    let overlay = wired
+        .to_patch()
+        .expect("patch")
+        .raw_overlay
+        .expect("the rule changed");
+    let rules = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["ipv4"]["routing-rules"].try_clone().unwrap(),
+    )
+    .expect("routing-rules is aa{sv}");
+    assert_eq!(rules[0]["priority"], u32_val(101));
+    assert_eq!(rules[0]["ipproto"], OwnedValue::from(6u8));
+    assert_eq!(rules[0]["suppress-prefixlength"], i32_val(0));
+    assert_eq!(rules[0]["uid-range-start"], u32_val(1000));
+    assert_eq!(rules[0]["uid-range-end"], u32_val(2000));
 }
 
 #[test]
@@ -386,6 +672,26 @@ fn vlan_settings_parse_and_round_trip_typed_fields() {
     let output = settings.to_owned_dict().expect("VLAN serialize");
     assert_eq!(output["vlan"]["id"], u32_val(100));
     assert_eq!(output["vlan"]["protocol"], str_val("802.1ad"));
+}
+
+#[test]
+fn a_vlan_without_a_parent_or_an_id_loads() {
+    let vlan = VlanSettings::from_raw_dict(fixtures::vlan_by_mac()).expect("vlan loads");
+    assert_eq!(vlan.vlan.parent, None);
+    assert_eq!(vlan.vlan.id, 0);
+    assert_eq!(
+        vlan.ethernet
+            .as_ref()
+            .expect("802-3-ethernet section")
+            .mac_address
+            .as_deref(),
+        Some(&[0x00, 0x11, 0x22, 0x33, 0x44, 0x55][..])
+    );
+
+    let vlan = VlanSettings::from_raw_dict(fixtures::vlan()).expect("vlan loads");
+    assert_eq!(vlan.vlan.parent.as_deref(), Some("eth0"));
+    assert_eq!(vlan.vlan.id, 100);
+    assert_eq!(vlan.vlan.protocol, Some(VlanProtocol::Dot1Ad));
 }
 
 #[test]
@@ -460,53 +766,11 @@ fn wireguard_settings_parse_and_round_trip_peers() {
 }
 
 #[test]
-fn editing_a_wireguard_peer_keeps_its_preshared_key_flags() {
-    let mut wireguard =
-        WireGuardSettings::from_raw_dict(fixtures::wireguard()).expect("wireguard loads");
-    assert_eq!(wireguard.wireguard.peers[0].preshared_key_flags, Some(0));
-    assert_eq!(wireguard.wireguard.peers[1].preshared_key_flags, None);
-
-    wireguard.wireguard.peers[0].endpoint = Some("vpn.example.com:51821".into());
-    let overlay = wireguard
-        .to_patch()
-        .expect("patch")
-        .raw_overlay
-        .expect("a peer changed");
-    let peers = Vec::<HashMap<String, OwnedValue>>::try_from(
-        overlay["wireguard"]["peers"].try_clone().unwrap(),
-    )
-    .expect("peers is aa{sv}");
-    assert_eq!(peers[0]["endpoint"], str_val("vpn.example.com:51821"));
-    assert_eq!(peers[0]["preshared-key-flags"], u32_val(0));
-    assert!(!peers[1].contains_key("preshared-key-flags"));
-}
-
-#[test]
 fn gsm_keys_networkmanager_leaves_out_read_as_its_defaults() {
     let gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm loads");
     assert_eq!(gsm.gsm.apn.as_deref(), Some("internet"));
     assert!(!gsm.gsm.auto_config);
     assert!(gsm.gsm.initial_eps_bearer_noauth);
-}
-
-#[test]
-fn a_vlan_without_a_parent_or_an_id_loads() {
-    let vlan = VlanSettings::from_raw_dict(fixtures::vlan_by_mac()).expect("vlan loads");
-    assert_eq!(vlan.vlan.parent, None);
-    assert_eq!(vlan.vlan.id, 0);
-    assert_eq!(
-        vlan.ethernet
-            .as_ref()
-            .expect("802-3-ethernet section")
-            .mac_address
-            .as_deref(),
-        Some(&[0x00, 0x11, 0x22, 0x33, 0x44, 0x55][..])
-    );
-
-    let vlan = VlanSettings::from_raw_dict(fixtures::vlan()).expect("vlan loads");
-    assert_eq!(vlan.vlan.parent.as_deref(), Some("eth0"));
-    assert_eq!(vlan.vlan.id, 100);
-    assert_eq!(vlan.vlan.protocol, Some(VlanProtocol::Dot1Ad));
 }
 
 #[test]
@@ -653,62 +917,6 @@ fn parse_serialize_parse_preserves_core_fields() {
 }
 
 #[test]
-fn static_routes_load_with_their_destination() {
-    let wired =
-        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
-
-    let ipv4 = wired.ipv4.as_ref().expect("ipv4 section");
-    assert_eq!(ipv4.route_data.len(), 2);
-    assert_eq!(ipv4.route_data[0].dest, Ipv4Addr::new(198, 51, 100, 0));
-    assert_eq!(ipv4.route_data[0].prefix, 24);
-    assert_eq!(
-        ipv4.route_data[0].next_hop,
-        Some(Ipv4Addr::new(192, 0, 2, 254))
-    );
-    assert_eq!(ipv4.route_data[1].dest, Ipv4Addr::new(203, 0, 113, 0));
-    assert_eq!(ipv4.route_data[1].next_hop, None);
-
-    let ipv6 = wired.ipv6.as_ref().expect("ipv6 section");
-    assert_eq!(ipv6.route_data.len(), 1);
-    assert_eq!(ipv6.route_data[0].dest.to_string(), "2001:db8:1::");
-    assert_eq!(ipv6.route_data[0].prefix, 64);
-
-    let saved = wired.to_owned_dict().expect("serializes");
-    for (section, dest) in [("ipv4", "198.51.100.0"), ("ipv6", "2001:db8:1::")] {
-        let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
-            saved[section]["route-data"].try_clone().unwrap(),
-        )
-        .expect("route-data is aa{sv}");
-        assert_eq!(routes[0]["dest"], str_val(dest), "{section}");
-        assert!(!routes[0].contains_key("address"), "{section}");
-    }
-}
-
-#[test]
-fn static_routes_keep_their_metric() {
-    let wired =
-        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
-    let ipv4 = wired.ipv4.clone().expect("ipv4 section");
-    let ipv6 = wired.ipv6.as_ref().expect("ipv6 section");
-
-    assert_eq!(ipv4.route_data[0].metric, Some(150));
-    assert_eq!(ipv4.route_data[1].metric, None);
-    assert_eq!(ipv6.route_data[0].metric, Some(42));
-
-    let saved = wired.to_owned_dict().expect("serializes");
-    let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
-        saved["ipv4"]["route-data"].try_clone().unwrap(),
-    )
-    .expect("route-data is aa{sv}");
-    assert_eq!(routes[0]["metric"], u32_val(150));
-    assert!(!routes[1].contains_key("metric"));
-
-    let decoded = crate::IpSettings::from(ipv4);
-    assert_eq!(decoded.routes[0].metric, Some(150));
-    assert_eq!(IpV4Section::from(decoded).route_data[0].metric, Some(150));
-}
-
-#[test]
 fn editing_a_route_keeps_the_attributes_it_was_loaded_with() {
     let mut wired =
         EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
@@ -750,211 +958,6 @@ fn editing_an_address_keeps_its_label() {
 }
 
 #[test]
-fn an_ssid_that_is_not_utf8_loads() {
-    let ssid = b"Corp\xff\xfeNet";
-    let mut raw = fixtures::wifi_psk();
-    raw.get_mut("802-11-wireless").unwrap().insert(
-        "ssid".into(),
-        OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap(),
-    );
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_eq!(wifi.wifi.ssid, ssid);
-    assert_eq!(wifi.wifi.ssid_lossy(), "Corp\u{fffd}\u{fffd}Net");
-    assert_eq!(
-        wifi.to_owned_dict().unwrap()["802-11-wireless"]["ssid"],
-        OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap()
-    );
-}
-
-#[test]
-fn enterprise_wifi_loads_with_its_certificates_and_key() {
-    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
-    let ieee = wifi.ieee_auth.as_ref().expect("802-1x section");
-
-    assert_eq!(
-        ieee.ca_cert,
-        Some(IeeeAuthCert::Path("/etc/ssl/certs/ca.pem".into()))
-    );
-    assert_eq!(
-        ieee.client_cert,
-        Some(IeeeAuthCert::Pkcs11(
-            "pkcs11:token=corp;object=client".into()
-        ))
-    );
-    assert_eq!(
-        ieee.private_key,
-        Some(IeeeAuthCert::Path("/etc/ssl/private/client.key".into()))
-    );
-    assert_eq!(ieee.phase2_private_key, None);
-
-    let saved = wifi.to_owned_dict().expect("serializes");
-    assert_eq!(
-        saved["802-1x"]["ca-cert"],
-        bytes_val(b"file:///etc/ssl/certs/ca.pem\0")
-    );
-    assert_eq!(
-        saved["802-1x"]["private-key"],
-        bytes_val(b"file:///etc/ssl/private/client.key\0")
-    );
-}
-
-#[test]
-fn inner_eap_methods_have_their_own_variants() {
-    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
-    let ieee = wifi.ieee_auth.as_ref().expect("802-1x section");
-
-    assert_eq!(ieee.eap, [IeeeAuthEap::Tls]);
-    assert_eq!(ieee.phase2_auth, Some(IeeeAuthPhaseTwoAuth::Gtc));
-    assert_eq!(ieee.phase2_autheap, Some(IeeeAuthPhaseTwoAutheap::MschapV2));
-}
-
-#[test]
-fn an_802_1x_section_without_an_identity_loads() {
-    let mut raw = fixtures::wifi_enterprise();
-    raw.get_mut("802-1x").unwrap().remove("identity");
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_eq!(wifi.ieee_auth.as_ref().unwrap().identity, None);
-
-    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
-    assert_eq!(
-        wifi.ieee_auth.as_ref().unwrap().identity.as_deref(),
-        Some("user@example.com")
-    );
-}
-
-#[test]
-fn wifi_mac_addresses_are_raw_bytes() {
-    let bssid = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
-    let mac = [0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb];
-    let cloned = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
-    let mut raw = fixtures::wifi_psk();
-    let wireless = raw.get_mut("802-11-wireless").unwrap();
-    wireless.insert("bssid".into(), bytes_val(&bssid));
-    wireless.insert("mac-address".into(), bytes_val(&mac));
-    wireless.insert("cloned-mac-address".into(), bytes_val(&cloned));
-    wireless.insert("assigned-mac-address".into(), str_val("02:00:00:00:00:01"));
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_eq!(wifi.wifi.bssid.as_deref(), Some(&bssid[..]));
-    assert_eq!(wifi.wifi.mac_address.as_deref(), Some(&mac[..]));
-    assert_eq!(wifi.wifi.cloned_mac_address.as_deref(), Some(&cloned[..]));
-    assert_eq!(
-        wifi.wifi.assigned_mac_address.as_deref(),
-        Some("02:00:00:00:00:01")
-    );
-
-    let saved = wifi.to_owned_dict().expect("serializes");
-    assert_eq!(saved["802-11-wireless"]["bssid"], bytes_val(&bssid));
-    assert_eq!(saved["802-11-wireless"]["mac-address"], bytes_val(&mac));
-    assert_eq!(
-        saved["802-11-wireless"]["cloned-mac-address"],
-        bytes_val(&cloned)
-    );
-}
-
-#[test]
-fn ethernet_mac_addresses_are_raw_bytes() {
-    let mac = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
-    let cloned = [0x02, 0x00, 0x00, 0x00, 0xaa, 0xff];
-    let mut raw = fixtures::ethernet_static();
-    let ethernet = raw.get_mut("802-3-ethernet").unwrap();
-    ethernet.insert("mac-address".into(), bytes_val(&mac));
-    ethernet.insert("cloned-mac-address".into(), bytes_val(&cloned));
-    ethernet.insert("assigned-mac-address".into(), str_val("02:00:00:00:AA:FF"));
-
-    let wired = EthernetSettings::from_raw_dict(raw).expect("ethernet loads");
-    assert_eq!(wired.ethernet.mac_address.as_deref(), Some(&mac[..]));
-    assert_eq!(
-        wired.ethernet.cloned_mac_address.as_deref(),
-        Some(&cloned[..])
-    );
-
-    let saved = wired.to_owned_dict().expect("serializes");
-    assert_eq!(saved["802-3-ethernet"]["mac-address"], bytes_val(&mac));
-    assert_eq!(
-        saved["802-3-ethernet"]["cloned-mac-address"],
-        bytes_val(&cloned)
-    );
-}
-
-#[test]
-fn wps_method_keeps_combined_flags() {
-    let mut raw = fixtures::wifi_psk();
-    raw.get_mut("802-11-wireless-security")
-        .unwrap()
-        .insert("wps-method".into(), u32_val(0x2 | 0x4));
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_eq!(wifi.wifi_security.as_ref().unwrap().wps_method, 6);
-    assert_eq!(
-        wifi.to_owned_dict().unwrap()["802-11-wireless-security"]["wps-method"],
-        u32_val(6)
-    );
-}
-
-#[test]
-fn a_wifi_profile_without_a_mode_loads() {
-    let mut raw = fixtures::wifi_psk();
-    raw.get_mut("802-11-wireless").unwrap().remove("mode");
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_eq!(wifi.wifi.mode, None);
-    assert!(!wifi.to_owned_dict().unwrap()["802-11-wireless"].contains_key("mode"));
-
-    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
-    assert_eq!(wifi.wifi.mode, Some(WirelessMode::Infrastructure));
-}
-
-#[test]
-fn dns_options_with_a_value_or_an_underscore_load() {
-    let wired =
-        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
-    assert_eq!(
-        wired.ipv4.as_ref().expect("ipv4 section").dns_options,
-        ["ndots:2", "_no-add-edns0"]
-    );
-    assert_eq!(
-        wired.ipv6.as_ref().expect("ipv6 section").dns_options,
-        ["ndots:2", "_no-add-trust-ad"]
-    );
-}
-
-#[test]
-fn routing_rules_load_with_the_keys_networkmanager_sends() {
-    let mut wired =
-        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
-    let ipv4 = wired.ipv4.as_mut().expect("ipv4 section");
-
-    let rule = &ipv4.routing_rules[0];
-    assert_eq!(rule.priority, Some(100));
-    assert_eq!(rule.ipproto, Some(6));
-    assert_eq!(rule.dport_start, Some(443));
-    assert_eq!(rule.dport_end, None);
-    assert_eq!(rule.suppress_prefixlength, Some(0));
-    assert_eq!(rule.uid_range_start, Some(1000));
-    assert_eq!(rule.uid_range_end, Some(2000));
-    assert_eq!(ipv4.routing_rules[1].action, Some(6));
-
-    ipv4.routing_rules[0].priority = Some(101);
-    let overlay = wired
-        .to_patch()
-        .expect("patch")
-        .raw_overlay
-        .expect("the rule changed");
-    let rules = Vec::<HashMap<String, OwnedValue>>::try_from(
-        overlay["ipv4"]["routing-rules"].try_clone().unwrap(),
-    )
-    .expect("routing-rules is aa{sv}");
-    assert_eq!(rules[0]["priority"], u32_val(101));
-    assert_eq!(rules[0]["ipproto"], OwnedValue::from(6u8));
-    assert_eq!(rules[0]["suppress-prefixlength"], i32_val(0));
-    assert_eq!(rules[0]["uid-range-start"], u32_val(1000));
-    assert_eq!(rules[0]["uid-range-end"], u32_val(2000));
-}
-
-#[test]
 fn editing_a_routing_rule_keeps_attributes_it_has_no_field_for() {
     let mut raw = fixtures::ethernet_static();
     let rule: HashMap<&str, Value<'_>> = HashMap::from([
@@ -983,101 +986,77 @@ fn editing_a_routing_rule_keeps_attributes_it_has_no_field_for() {
     assert_eq!(rules[0]["from-a-newer-daemon"], u32_val(7));
 }
 
-// Secrets in debug output.
-fn assert_debug_redacts<T: std::fmt::Debug>(value: &T, secrets: &[&str]) {
-    let output = format!("{value:?}");
-    assert!(
-        output.contains("[REDACTED]"),
-        "debug output did not mark redacted fields: {output}"
-    );
-    for secret in secrets {
-        assert!(
-            !output.contains(secret),
-            "debug output exposed secret {secret:?}: {output}"
-        );
-    }
-}
-
 #[test]
-fn debug_output_redacts_wifi_keys() {
-    let mut raw = fixtures::wifi_psk();
-    let security = raw.get_mut("802-11-wireless-security").unwrap();
-    security.insert("psk".into(), str_val("hunter2-psk"));
-    security.insert("wep-key0".into(), str_val("wep-key-zero"));
-    security.insert("leap-password".into(), str_val("leap-secret"));
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_debug_redacts(&wifi, &["hunter2-psk", "wep-key-zero", "leap-secret"]);
-}
-
-#[test]
-fn debug_output_redacts_802_1x_secrets() {
-    let mut raw = fixtures::wifi_enterprise();
-    let ieee = raw.get_mut("802-1x").unwrap();
-    ieee.insert("password".into(), str_val("eap-password"));
-    ieee.insert("password-raw".into(), bytes_val(b"raw-password"));
-    ieee.insert("private-key-password".into(), str_val("key-password"));
-    ieee.insert(
-        "phase2-private-key-password".into(),
-        str_val("inner-key-password"),
-    );
-    ieee.insert("ca-cert-password".into(), str_val("ca-password"));
-    ieee.insert("client-cert-password".into(), str_val("client-password"));
-    ieee.insert("pin".into(), str_val("987654"));
-    ieee.insert(
-        "private-key".into(),
-        bytes_val(b"-----BEGIN PRIVATE KEY-----"),
-    );
-
-    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
-    assert_debug_redacts(
-        &wifi,
-        &[
-            "eap-password",
-            &format!("{:?}", b"raw-password"),
-            "key-password",
-            "inner-key-password",
-            "ca-password",
-            "client-password",
-            "987654",
-            &format!("{:?}", b"-----BEGIN PRIVATE KEY-----"),
-        ],
-    );
-}
-
-#[test]
-fn debug_output_redacts_wireguard_keys() {
-    let private_key = "YBk6X3pP8KjKz7+HFWzVHNqL3qTZq8hX9VxFQJ4zVmM=";
-    let preshared_key = "FpCyhws9cxwWoV4xELtfJvjJN+zQVRPISllRWgeopVE=";
+fn editing_a_wireguard_peer_keeps_its_preshared_key_flags() {
     let mut wireguard =
         WireGuardSettings::from_raw_dict(fixtures::wireguard()).expect("wireguard loads");
-    wireguard.wireguard.private_key = Some(private_key.into());
-    wireguard.wireguard.peers[0].preshared_key = Some(preshared_key.into());
+    assert_eq!(wireguard.wireguard.peers[0].preshared_key_flags, Some(0));
+    assert_eq!(wireguard.wireguard.peers[1].preshared_key_flags, None);
 
-    assert_debug_redacts(&wireguard, &[private_key, preshared_key]);
+    wireguard.wireguard.peers[0].endpoint = Some("vpn.example.com:51821".into());
+    let overlay = wireguard
+        .to_patch()
+        .expect("patch")
+        .raw_overlay
+        .expect("a peer changed");
+    let peers = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["wireguard"]["peers"].try_clone().unwrap(),
+    )
+    .expect("peers is aa{sv}");
+    assert_eq!(peers[0]["endpoint"], str_val("vpn.example.com:51821"));
+    assert_eq!(peers[0]["preshared-key-flags"], u32_val(0));
+    assert!(!peers[1].contains_key("preshared-key-flags"));
 }
 
 #[test]
-fn debug_output_redacts_vpn_secrets() {
-    let mut vpn = VpnSettings::from_raw_dict(fixtures::vpn_openvpn()).expect("vpn loads");
-    vpn.vpn
-        .secrets
-        .insert("password".into(), "vpn-password".into());
+fn unknown_enum_values_survive_a_round_trip() {
+    let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
+    dict.get_mut("802-11-wireless")
+        .unwrap()
+        .insert("band".into(), str_val("60GHz"));
+    dict.get_mut("connection")
+        .unwrap()
+        .insert("metered".into(), i32_val(7));
 
-    assert_debug_redacts(&vpn, &["vpn-password"]);
+    let wifi = WiFiSettings::from_raw_dict(dict).expect("unknown values load");
+    assert_eq!(wifi.wifi.band, Some(WirelessBand::Other("60GHz".into())));
+    assert_eq!(wifi.connection.metered, Metered::Other(7));
+
+    let output = wifi.to_owned_dict().unwrap();
+    assert_eq!(output["802-11-wireless"]["band"], str_val("60GHz"));
+    assert_eq!(output["connection"]["metered"], i32_val(7));
 }
 
 #[test]
-fn debug_output_redacts_mobile_broadband_secrets() {
-    let mut gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm loads");
-    gsm.gsm.password = Some("gsm-password".into());
-    gsm.gsm.pin = Some("4321".into());
-    gsm.gsm.initial_eps_bearer_password = Some("bearer-password".into());
-    assert_debug_redacts(&gsm, &["gsm-password", "4321", "bearer-password"]);
+fn ip6_privacy_outside_the_known_range_is_kept() {
+    let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
+    dict.get_mut("ipv6")
+        .unwrap()
+        .insert("ip6-privacy".into(), i32_val(5));
 
-    let mut cdma = CdmaSettings::from_raw_dict(fixtures::cdma()).expect("cdma loads");
-    cdma.cdma.password = Some("cdma-password".into());
-    assert_debug_redacts(&cdma, &["cdma-password"]);
+    let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
+    assert_eq!(
+        wifi.ipv6.as_ref().unwrap().ip6_privacy,
+        Some(Ip6Privacy::Other(5))
+    );
+    assert_eq!(
+        wifi.to_owned_dict().unwrap()["ipv6"]["ip6-privacy"],
+        i32_val(5)
+    );
+}
+
+#[test]
+fn unknown_ip_methods_become_other() {
+    // NetworkManager method strings this crate does not recognise are kept
+    // verbatim (as `IpMethod::Other`) so profiles remain forward-compatible,
+    // rather than being rejected outright.
+    let dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "invalid", &[], &[]);
+    let wifi = WiFiSettings::from_raw_dict(dict).expect("unknown method is preserved");
+    assert_eq!(
+        wifi.ipv4.as_ref().unwrap().method,
+        IpMethod::Other("invalid".to_string())
+    );
+    assert_eq!(IpMethod::from("manual".to_string()), IpMethod::Manual);
 }
 
 // Patches.
@@ -1196,6 +1175,103 @@ fn an_empty_string_is_saved_like_an_unset_field() {
     );
 }
 
+// Secrets in debug output.
+fn assert_debug_redacts<T: std::fmt::Debug>(value: &T, secrets: &[&str]) {
+    let output = format!("{value:?}");
+    assert!(
+        output.contains("[REDACTED]"),
+        "debug output did not mark redacted fields: {output}"
+    );
+    for secret in secrets {
+        assert!(
+            !output.contains(secret),
+            "debug output exposed secret {secret:?}: {output}"
+        );
+    }
+}
+
+#[test]
+fn debug_output_redacts_wifi_keys() {
+    let mut raw = fixtures::wifi_psk();
+    let security = raw.get_mut("802-11-wireless-security").unwrap();
+    security.insert("psk".into(), str_val("hunter2-psk"));
+    security.insert("wep-key0".into(), str_val("wep-key-zero"));
+    security.insert("leap-password".into(), str_val("leap-secret"));
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_debug_redacts(&wifi, &["hunter2-psk", "wep-key-zero", "leap-secret"]);
+}
+
+#[test]
+fn debug_output_redacts_802_1x_secrets() {
+    let mut raw = fixtures::wifi_enterprise();
+    let ieee = raw.get_mut("802-1x").unwrap();
+    ieee.insert("password".into(), str_val("eap-password"));
+    ieee.insert("password-raw".into(), bytes_val(b"raw-password"));
+    ieee.insert("private-key-password".into(), str_val("key-password"));
+    ieee.insert(
+        "phase2-private-key-password".into(),
+        str_val("inner-key-password"),
+    );
+    ieee.insert("ca-cert-password".into(), str_val("ca-password"));
+    ieee.insert("client-cert-password".into(), str_val("client-password"));
+    ieee.insert("pin".into(), str_val("987654"));
+    ieee.insert(
+        "private-key".into(),
+        bytes_val(b"-----BEGIN PRIVATE KEY-----"),
+    );
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_debug_redacts(
+        &wifi,
+        &[
+            "eap-password",
+            &format!("{:?}", b"raw-password"),
+            "key-password",
+            "inner-key-password",
+            "ca-password",
+            "client-password",
+            "987654",
+            &format!("{:?}", b"-----BEGIN PRIVATE KEY-----"),
+        ],
+    );
+}
+
+#[test]
+fn debug_output_redacts_wireguard_keys() {
+    let private_key = "YBk6X3pP8KjKz7+HFWzVHNqL3qTZq8hX9VxFQJ4zVmM=";
+    let preshared_key = "FpCyhws9cxwWoV4xELtfJvjJN+zQVRPISllRWgeopVE=";
+    let mut wireguard =
+        WireGuardSettings::from_raw_dict(fixtures::wireguard()).expect("wireguard loads");
+    wireguard.wireguard.private_key = Some(private_key.into());
+    wireguard.wireguard.peers[0].preshared_key = Some(preshared_key.into());
+
+    assert_debug_redacts(&wireguard, &[private_key, preshared_key]);
+}
+
+#[test]
+fn debug_output_redacts_vpn_secrets() {
+    let mut vpn = VpnSettings::from_raw_dict(fixtures::vpn_openvpn()).expect("vpn loads");
+    vpn.vpn
+        .secrets
+        .insert("password".into(), "vpn-password".into());
+
+    assert_debug_redacts(&vpn, &["vpn-password"]);
+}
+
+#[test]
+fn debug_output_redacts_mobile_broadband_secrets() {
+    let mut gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm loads");
+    gsm.gsm.password = Some("gsm-password".into());
+    gsm.gsm.pin = Some("4321".into());
+    gsm.gsm.initial_eps_bearer_password = Some("bearer-password".into());
+    assert_debug_redacts(&gsm, &["gsm-password", "4321", "bearer-password"]);
+
+    let mut cdma = CdmaSettings::from_raw_dict(fixtures::cdma()).expect("cdma loads");
+    cdma.cdma.password = Some("cdma-password".into());
+    assert_debug_redacts(&cdma, &["cdma-password"]);
+}
+
 // Invalid input handling.
 #[test]
 fn parse_failures_surface_as_settings_parse_errors() {
@@ -1216,91 +1292,17 @@ fn missing_required_sections_are_rejected() {
 }
 
 #[test]
-fn port_profiles_load_without_ip_sections() {
-    let port =
-        EthernetSettings::from_raw_dict(fixtures::bridge_port()).expect("port profile loads");
-    assert!(port.ipv4.is_none());
-    assert!(port.ipv6.is_none());
-    assert!(port.proxy.is_none());
-    assert_eq!(port.connection.master.as_deref(), Some("br0"));
-
-    let saved = port.to_owned_dict().expect("port profile serializes");
-    assert!(!saved.contains_key("ipv4"));
-    assert!(!saved.contains_key("ipv6"));
-}
-
-#[test]
-fn unknown_enum_values_survive_a_round_trip() {
-    let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
-    dict.get_mut("802-11-wireless")
-        .unwrap()
-        .insert("band".into(), str_val("60GHz"));
-    dict.get_mut("connection")
-        .unwrap()
-        .insert("metered".into(), i32_val(7));
-
-    let wifi = WiFiSettings::from_raw_dict(dict).expect("unknown values load");
-    assert_eq!(wifi.wifi.band, Some(WirelessBand::Other("60GHz".into())));
-    assert_eq!(wifi.connection.metered, Metered::Other(7));
-
-    let output = wifi.to_owned_dict().unwrap();
-    assert_eq!(output["802-11-wireless"]["band"], str_val("60GHz"));
-    assert_eq!(output["connection"]["metered"], i32_val(7));
-}
-
-#[test]
-fn link_local_uses_libnm_values() {
-    for (wire, expected) in [
-        (0, LinkLocal::Default),
-        (1, LinkLocal::Auto),
-        (2, LinkLocal::Disabled),
-        (3, LinkLocal::Enabled),
-        (4, LinkLocal::Fallback),
-    ] {
-        let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
-        dict.get_mut("ipv4")
-            .unwrap()
-            .insert("link-local".into(), i32_val(wire));
-
-        let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-        assert_eq!(wifi.ipv4.as_ref().unwrap().link_local, expected);
-        assert_eq!(
-            wifi.to_owned_dict().unwrap()["ipv4"]["link-local"],
-            i32_val(wire)
-        );
-    }
-}
-
-#[test]
-fn ip6_privacy_outside_the_known_range_is_kept() {
-    let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
-    dict.get_mut("ipv6")
-        .unwrap()
-        .insert("ip6-privacy".into(), i32_val(5));
-
-    let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(
-        wifi.ipv6.as_ref().unwrap().ip6_privacy,
-        Some(Ip6Privacy::Other(5))
+fn rejects_invalid_ip_prefixes() {
+    let uuid = Uuid::new_v4();
+    let mut dict = build_dict("invalid", uuid, b"invalid", "auto", &[], &[]);
+    let mut address = HashMap::new();
+    address.insert("address", Value::from("192.0.2.1".to_string()));
+    address.insert("prefix", Value::from(33_u32));
+    dict.get_mut("ipv4").unwrap().insert(
+        "address-data".to_string(),
+        OwnedValue::try_from(Value::from(vec![address])).unwrap(),
     );
-    assert_eq!(
-        wifi.to_owned_dict().unwrap()["ipv6"]["ip6-privacy"],
-        i32_val(5)
-    );
-}
-
-#[test]
-fn unknown_ip_methods_become_other() {
-    // NetworkManager method strings this crate does not recognise are kept
-    // verbatim (as `IpMethod::Other`) so profiles remain forward-compatible,
-    // rather than being rejected outright.
-    let dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "invalid", &[], &[]);
-    let wifi = WiFiSettings::from_raw_dict(dict).expect("unknown method is preserved");
-    assert_eq!(
-        wifi.ipv4.as_ref().unwrap().method,
-        IpMethod::Other("invalid".to_string())
-    );
-    assert_eq!(IpMethod::from("manual".to_string()), IpMethod::Manual);
+    assert!(WiFiSettings::from_raw_dict(dict).is_err());
 }
 
 #[test]
