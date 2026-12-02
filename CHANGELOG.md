@@ -39,6 +39,10 @@ All notable changes to the `nmrs` crate will be documented in this file.
 
 - Device type 10 is now `DeviceType::Bond`, not `Other(10)`. Code that matches
   on that `Other` value needs updating. ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+- The `options` and `autoconnect*` setters on the bond, bridge, Wi-Fi, and
+  WireGuard builders, and `uuid` on the bond and bridge builders are generated
+  by one macro. Signatures are unchanged.
+  ([#639](https://github.com/freedesktop-rs/nmrs/pull/639))
 
 ### Fixed
 
