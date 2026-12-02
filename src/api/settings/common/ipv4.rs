@@ -505,9 +505,10 @@ int_enum!(#[derive(Hash)] Forwarding {
 
 int_enum!(LinkLocal : i32 {
     Default = 0,
-    Enabled = 1,
+    Auto = 1,
     Disabled = 2,
-    Fallback = 3,
+    Enabled = 3,
+    Fallback = 4,
 } default Default);
 
 /// Start and end addresses for a shared IPv4 DHCP range.

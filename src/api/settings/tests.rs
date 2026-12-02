@@ -1,7 +1,8 @@
 use std::{collections::HashMap, net::Ipv4Addr};
 
 use super::common::{
-    BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, IpV4Section, Ipv4AddressData, Metered,
+    BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, IpV4Section, Ipv4AddressData, LinkLocal,
+    Metered,
 };
 use super::ethernet::EthernetSettings;
 use super::fixtures;
@@ -936,6 +937,29 @@ fn unknown_enum_values_survive_a_round_trip() {
     let output = wifi.to_owned_dict().unwrap();
     assert_eq!(output["802-11-wireless"]["band"], str_val("60GHz"));
     assert_eq!(output["connection"]["metered"], i32_val(7));
+}
+
+#[test]
+fn link_local_uses_libnm_values() {
+    for (wire, expected) in [
+        (0, LinkLocal::Default),
+        (1, LinkLocal::Auto),
+        (2, LinkLocal::Disabled),
+        (3, LinkLocal::Enabled),
+        (4, LinkLocal::Fallback),
+    ] {
+        let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
+        dict.get_mut("ipv4")
+            .unwrap()
+            .insert("link-local".into(), i32_val(wire));
+
+        let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
+        assert_eq!(wifi.ipv4.as_ref().unwrap().link_local, expected);
+        assert_eq!(
+            wifi.to_owned_dict().unwrap()["ipv4"]["link-local"],
+            i32_val(wire)
+        );
+    }
 }
 
 #[test]
