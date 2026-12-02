@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 /// VLAN membership attached to a bridge or bridge port.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeVlan {
     /// First VLAN identifier of the range (`vid-start`).
@@ -18,6 +19,17 @@ pub struct BridgeVlan {
 }
 
 impl BridgeVlan {
+    /// The VLANs `vid_start` through `vid_end`, tagged and not the PVID.
+    #[must_use]
+    pub fn new(vid_start: u16, vid_end: u16) -> Self {
+        Self {
+            vid_start,
+            vid_end,
+            pvid: false,
+            untagged: false,
+        }
+    }
+
     fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, SettingsError> {
         Ok(Self {
             vid_start: dict
@@ -59,6 +71,7 @@ string_enum!(BridgeVlanProtocol {
 /// NetworkManager leaves a key at its default out of the profile, so every
 /// option is `None` until the profile sets it. Writing `None` back keeps it
 /// that way.
+#[non_exhaustive]
 #[derive(Debug, Default, Clone)]
 pub struct BridgeSection {
     /// The NetworkManager `bridge.ageing-time` property.

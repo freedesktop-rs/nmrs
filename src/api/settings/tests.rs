@@ -627,16 +627,12 @@ fn bridge_vlans_load_as_ranges() {
         bridge.bridge.vlans,
         [
             BridgeVlan {
-                vid_start: 100,
-                vid_end: 200,
-                pvid: false,
                 untagged: true,
+                ..BridgeVlan::new(100, 200)
             },
             BridgeVlan {
-                vid_start: 10,
-                vid_end: 10,
                 pvid: true,
-                untagged: false,
+                ..BridgeVlan::new(10, 10)
             },
         ]
     );
