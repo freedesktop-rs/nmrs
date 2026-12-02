@@ -211,10 +211,10 @@ impl From<IpV4Section> for HashMap<&str, Value<'_>> {
         insert_opt!(ipv4, "gateway", value.gateway);
 
         if !value.routing_rules.is_empty() {
-            let rules: Vec<HashMap<&str, Value<'_>>> = value
+            let rules: Vec<HashMap<String, Value<'static>>> = value
                 .routing_rules
-                .iter()
-                .map(|r| r.clone().into())
+                .into_iter()
+                .map(Ipv4RoutingRule::into_dict)
                 .collect();
             insert_value!(ipv4, "routing-rules", rules);
         }
@@ -595,40 +595,40 @@ pub struct Ipv4RoutingRule {
     pub uid_range_end: Option<u32>,
     /// The `uid-range-start` value in a `ipv4.routing-rules` entry.
     pub uid_range_start: Option<u32>,
-}
-
-impl From<Ipv4RoutingRule> for HashMap<&str, Value<'_>> {
-    fn from(rule: Ipv4RoutingRule) -> Self {
-        let mut map = HashMap::new();
-
-        insert_opt!(map, "action", rule.action);
-        insert_opt!(map, "dport-end", rule.dport_end);
-        insert_opt!(map, "dport-start", rule.dport_start);
-        insert_opt!(map, "family", rule.family);
-        insert_opt!(map, "from", rule.from);
-        insert_opt!(map, "from-len", rule.from_len);
-        insert_opt!(map, "fwmark", rule.fwmark);
-        insert_opt!(map, "fwmask", rule.fwmask);
-        insert_opt!(map, "iifname", rule.iifname);
-        insert_opt!(map, "invert", rule.invert);
-        insert_opt!(map, "ipproto", rule.ipproto);
-        insert_opt!(map, "oifname", rule.oifname);
-        insert_opt!(map, "priority", rule.priority);
-        insert_opt!(map, "sport-end", rule.sport_end);
-        insert_opt!(map, "sport-start", rule.sport_start);
-        insert_opt!(map, "suppress-prefixlength", rule.suppress_prefixlength);
-        insert_opt!(map, "table", rule.table);
-        insert_opt!(map, "to", rule.to);
-        insert_opt!(map, "tos", rule.tos);
-        insert_opt!(map, "to-len", rule.to_len);
-        insert_opt!(map, "uid-range-end", rule.uid_range_end);
-        insert_opt!(map, "uid-range-start", rule.uid_range_start);
-
-        map
-    }
+    /// Attributes with no field of their own.
+    attributes: HashMap<String, OwnedValue>,
 }
 
 impl Ipv4RoutingRule {
+    pub(crate) fn into_dict(self) -> HashMap<String, Value<'static>> {
+        let mut map = HashMap::new();
+
+        insert_opt!(map, "action", self.action);
+        insert_opt!(map, "dport-end", self.dport_end);
+        insert_opt!(map, "dport-start", self.dport_start);
+        insert_opt!(map, "family", self.family);
+        insert_opt!(map, "from", self.from);
+        insert_opt!(map, "from-len", self.from_len);
+        insert_opt!(map, "fwmark", self.fwmark);
+        insert_opt!(map, "fwmask", self.fwmask);
+        insert_opt!(map, "iifname", self.iifname);
+        insert_opt!(map, "invert", self.invert);
+        insert_opt!(map, "ipproto", self.ipproto);
+        insert_opt!(map, "oifname", self.oifname);
+        insert_opt!(map, "priority", self.priority);
+        insert_opt!(map, "sport-end", self.sport_end);
+        insert_opt!(map, "sport-start", self.sport_start);
+        insert_opt!(map, "suppress-prefixlength", self.suppress_prefixlength);
+        insert_opt!(map, "table", self.table);
+        insert_opt!(map, "to", self.to);
+        insert_opt!(map, "tos", self.tos);
+        insert_opt!(map, "to-len", self.to_len);
+        insert_opt!(map, "uid-range-end", self.uid_range_end);
+        insert_opt!(map, "uid-range-start", self.uid_range_start);
+
+        with_attributes(map, &self.attributes)
+    }
+
     pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RoutingRule, SettingsError> {
         let action: Option<u8> = dict.get(&"action")?;
         let dport_end: Option<u16> = dict.get(&"dport-end")?;
@@ -676,6 +676,33 @@ impl Ipv4RoutingRule {
             to_len,
             uid_range_end,
             uid_range_start,
+            attributes: unmodeled_attributes(
+                &dict,
+                &[
+                    "action",
+                    "dport-end",
+                    "dport-start",
+                    "family",
+                    "from",
+                    "from-len",
+                    "fwmark",
+                    "fwmask",
+                    "iifname",
+                    "invert",
+                    "ipproto",
+                    "oifname",
+                    "priority",
+                    "sport-end",
+                    "sport-start",
+                    "suppress-prefixlength",
+                    "table",
+                    "to",
+                    "tos",
+                    "to-len",
+                    "uid-range-end",
+                    "uid-range-start",
+                ],
+            )?,
         })
     }
 }

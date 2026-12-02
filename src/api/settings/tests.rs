@@ -751,6 +751,35 @@ fn routing_rules_load_with_the_keys_networkmanager_sends() {
     assert_eq!(rules[0]["uid-range-end"], u32_val(2000));
 }
 
+#[test]
+fn editing_a_routing_rule_keeps_attributes_it_has_no_field_for() {
+    let mut raw = fixtures::ethernet_static();
+    let rule: HashMap<&str, Value<'_>> = HashMap::from([
+        ("family", Value::from(2i32)),
+        ("priority", Value::from(10u32)),
+        ("from-a-newer-daemon", Value::from(7u32)),
+    ]);
+    raw.get_mut("ipv4").unwrap().insert(
+        "routing-rules".into(),
+        OwnedValue::try_from(Value::from(vec![rule])).unwrap(),
+    );
+
+    let mut wired = EthernetSettings::from_raw_dict(raw).expect("static profile");
+    wired.ipv4.as_mut().expect("ipv4 section").routing_rules[0].priority = Some(11);
+
+    let overlay = wired
+        .to_patch()
+        .expect("patch")
+        .raw_overlay
+        .expect("the rule changed");
+    let rules = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["ipv4"]["routing-rules"].try_clone().unwrap(),
+    )
+    .expect("routing-rules is aa{sv}");
+    assert_eq!(rules[0]["priority"], u32_val(11));
+    assert_eq!(rules[0]["from-a-newer-daemon"], u32_val(7));
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,
