@@ -226,6 +226,19 @@ where a UUID is required, or calling `update_saved_connection(&network.ssid, …
 There is no `uuid` field on `Network` — use `get_saved_connection_uuid` or
 `SavedConnection::uuid` instead.
 
+### Legacy IP keys
+
+NetworkManager returns every profile's addresses, routes, and name servers
+twice: as `address-data`, `route-data`, and `dns-data`, and in the legacy
+`addresses`, `routes`, and `dns` keys. When an update carries both, the daemon
+reads the legacy key, and it takes the gateway from the legacy `addresses` as
+well.
+
+A `raw_overlay` that sets `address-data`, `gateway`, `route-data`, or
+`dns-data` therefore drops the matching legacy key from the profile
+`update_saved_connection` sends, so the new value takes effect. An overlay
+that sets the legacy key itself keeps it.
+
 ### Removing keys and sections
 
 `remove` deletes entries after the patch is merged. Each item is

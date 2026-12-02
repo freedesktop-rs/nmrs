@@ -571,7 +571,11 @@ pub struct SettingsPatch {
 }
 ```
 
-`raw_overlay` is merged after the typed fields. `remove` is applied last; an
+`raw_overlay` is merged after the typed fields. NetworkManager returns the
+legacy `addresses` / `routes` / `dns` keys next to `address-data`,
+`route-data`, and `dns-data` and reads the legacy one when a profile carries
+both, so an overlay that sets `address-data`, `gateway`, `route-data`, or
+`dns-data` also drops its legacy counterpart. `remove` is applied last; an
 empty key removes the whole section. Removing `ipv4` / `ipv6` `address-data`,
 `route-data`, or `dns-data` also removes the legacy `addresses` / `routes` /
 `dns` fallback (and vice versa), and sections left with no keys are pruned.
