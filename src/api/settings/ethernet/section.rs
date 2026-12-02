@@ -62,12 +62,6 @@ pub struct EthernetSection {
     pub wake_on_lan_password: Option<String>,
 }
 
-impl EthernetSection {
-    pub(crate) const fn get_name() -> &'static str {
-        "802-3-ethernet"
-    }
-}
-
 impl From<EthernetSection> for HashMap<&str, Value<'_>> {
     fn from(value: EthernetSection) -> Self {
         let mut ethernet = HashMap::new();
