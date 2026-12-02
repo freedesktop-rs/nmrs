@@ -1,12 +1,14 @@
 use std::collections::HashMap;
+use std::fmt;
 
 use zbus::zvariant::{OwnedValue, Value};
 
 use crate::ConnectionError;
+use crate::api::models::Redacted;
 use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `vpn` settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct VpnSection {
     /// The NetworkManager `vpn.service-type` property.
     pub service_type: String,
@@ -20,6 +22,19 @@ pub struct VpnSection {
     pub data: HashMap<String, String>,
     /// VPN plugin-specific secret key/value options.
     pub secrets: HashMap<String, String>,
+}
+
+impl fmt::Debug for VpnSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VpnSection")
+            .field("service_type", &self.service_type)
+            .field("user_name", &self.user_name)
+            .field("persistent", &self.persistent)
+            .field("timeout", &self.timeout)
+            .field("data", &self.data)
+            .field("secrets", &Redacted)
+            .finish()
+    }
 }
 
 /// Common NetworkManager OpenVPN plugin options decoded from `vpn.data`.

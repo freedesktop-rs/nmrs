@@ -1144,6 +1144,16 @@ fn debug_output_redacts_wireguard_keys() {
     assert_debug_redacts(&wireguard, &[private_key, preshared_key]);
 }
 
+#[test]
+fn debug_output_redacts_vpn_secrets() {
+    let mut vpn = VpnSettings::from_raw_dict(fixtures::vpn_openvpn()).expect("vpn loads");
+    vpn.vpn
+        .secrets
+        .insert("password".into(), "vpn-password".into());
+
+    assert_debug_redacts(&vpn, &["vpn-password"]);
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,
