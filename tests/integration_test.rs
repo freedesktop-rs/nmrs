@@ -13,7 +13,7 @@ use nmrs::builders::{
     IpConfig, WireGuardBuilder,
 };
 use nmrs::raw::zvariant::{OwnedObjectPath, OwnedValue, Str, Value};
-use nmrs::settings::WireGuardSettings;
+use nmrs::settings::{EthernetSettings, WireGuardSettings};
 use nmrs::{
     ActiveConnection, ActiveConnectionState, ConnectByUuidConfig, ConnectType, ConnectionError,
     DeviceState, GlobalDnsConfiguration, MonitorHandle, NetworkEvent, NetworkEventStream,
@@ -973,6 +973,221 @@ async fn networkmanager_settings_patch_removal() {
         )
         .await
         .expect("failed to delete the removal test profile");
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// Loads a saved profile as typed settings, edits it, saves the patch, and
+/// reads the profile back.
+///
+/// The unit tests stop at the patch. This is the check that NetworkManager
+/// applies it: a changed address and gateway have to win over the legacy
+/// `addresses` the daemon returns next to `address-data`, a cleared gateway
+/// has to be gone, and every key the edit did not touch has to be as it was.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_settings_edit_round_trip() {
+    /// The keys the first edit is allowed to change. `addresses` is the
+    /// daemon's own copy of `address-data`.
+    const EDITED: [(&str, &str); 5] = [
+        ("ipv4", "address-data"),
+        ("ipv4", "addresses"),
+        ("ipv4", "gateway"),
+        ("802-3-ethernet", "mtu"),
+        ("802-3-ethernet", "mac-address-blacklist"),
+    ];
+
+    let nm = network_manager().await;
+    let id = format!("nmrs-typed-{}", Uuid::new_v4());
+    let uuid = Uuid::new_v4();
+    let uuid_string = uuid.to_string();
+    let outcome = AssertUnwindSafe(async {
+        let settings = ConnectionBuilder::new("802-3-ethernet", id.clone())
+            .uuid(uuid)
+            .autoconnect(false)
+            .ipv4_manual(vec![IpConfig::new("192.0.2.10", 24)])
+            .ipv4_gateway(Ipv4Addr::new(192, 0, 2, 1))
+            .ipv4_dns(vec![Ipv4Addr::new(192, 0, 2, 53)])
+            .ipv6_auto()
+            .build();
+        bounded(
+            "add the typed settings test profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the typed settings test profile");
+
+        let mut wired: EthernetSettings = bounded(
+            "load the profile as typed settings",
+            DBUS_TIMEOUT,
+            nm.settings(&uuid_string),
+        )
+        .await
+        .expect("failed to load the profile as typed settings");
+        assert_eq!(wired.connection.uuid, uuid);
+        assert_eq!(wired.connection.id, id);
+        assert!(!wired.connection.autoconnect);
+        let ipv4 = wired.ipv4.as_ref().expect("expected an ipv4 section");
+        assert_eq!(ipv4.method, nmrs::models::IpMethod::Manual);
+        assert_eq!(ipv4.address_data.len(), 1);
+        assert_eq!(ipv4.address_data[0].address, Ipv4Addr::new(192, 0, 2, 10));
+        assert_eq!(ipv4.address_data[0].prefix, 24);
+        assert_eq!(ipv4.gateway.as_deref(), Some("192.0.2.1"));
+        assert_eq!(ipv4.dns_data, ["192.0.2.53"]);
+
+        let untouched = wired
+            .to_patch()
+            .expect("failed to build a patch for the untouched profile");
+        assert!(
+            untouched.raw_overlay.is_none(),
+            "an untouched profile produced an overlay: {:?}",
+            untouched.raw_overlay
+        );
+        assert!(
+            untouched.remove.is_empty(),
+            "an untouched profile produced removals: {:?}",
+            untouched.remove
+        );
+
+        let before = bounded(
+            "load the raw profile before the edit",
+            DBUS_TIMEOUT,
+            nm.get_saved_connection_raw(&uuid_string),
+        )
+        .await
+        .expect("failed to load the raw profile before the edit");
+        assert!(
+            before["ipv4"].contains_key("addresses"),
+            "this NetworkManager did not expose the legacy addresses fallback"
+        );
+
+        let ipv4 = wired.ipv4.as_mut().expect("expected an ipv4 section");
+        ipv4.address_data[0].address = Ipv4Addr::new(192, 0, 2, 20);
+        ipv4.gateway = Some("192.0.2.254".into());
+        wired.ethernet.mtu = 1400;
+        wired.ethernet.mac_address_blacklist = vec!["00:11:22:33:44:55".into()];
+        let patch = wired
+            .to_patch()
+            .expect("failed to build a patch for the edited profile");
+        bounded(
+            "save the edited profile",
+            DBUS_TIMEOUT,
+            nm.update_saved_connection(&uuid_string, patch),
+        )
+        .await
+        .expect("failed to save the edited profile");
+
+        let mut edited: EthernetSettings = bounded(
+            "reload the edited profile as typed settings",
+            DBUS_TIMEOUT,
+            nm.settings(&uuid_string),
+        )
+        .await
+        .expect("failed to reload the edited profile as typed settings");
+        let edited_ipv4 = edited.ipv4.as_ref().expect("expected an ipv4 section");
+        assert_eq!(
+            edited_ipv4.address_data[0].address,
+            Ipv4Addr::new(192, 0, 2, 20)
+        );
+        assert_eq!(edited_ipv4.gateway.as_deref(), Some("192.0.2.254"));
+        assert_eq!(edited_ipv4.dns_data, ["192.0.2.53"]);
+        assert_eq!(edited.ethernet.mtu, 1400);
+        assert_eq!(edited.ethernet.mac_address_blacklist, ["00:11:22:33:44:55"]);
+
+        let decoded = bounded(
+            "decode the edited profile",
+            DBUS_TIMEOUT,
+            nm.get_saved_connection(&uuid_string),
+        )
+        .await
+        .expect("failed to decode the edited profile");
+        let decoded_ipv4 = decoded.ipv4.expect("expected an ipv4 section");
+        assert_eq!(
+            decoded_ipv4.addresses,
+            vec![nmrs::models::IpAddress::new(
+                Ipv4Addr::new(192, 0, 2, 20),
+                24
+            )]
+        );
+        assert_eq!(decoded_ipv4.gateway, Some(Ipv4Addr::new(192, 0, 2, 254)));
+
+        let after = bounded(
+            "load the raw profile after the edit",
+            DBUS_TIMEOUT,
+            nm.get_saved_connection_raw(&uuid_string),
+        )
+        .await
+        .expect("failed to load the raw profile after the edit");
+        for (section, keys) in &before {
+            let saved = after
+                .get(section)
+                .unwrap_or_else(|| panic!("the edit removed the {section} section"));
+            for (key, value) in keys {
+                if !EDITED.contains(&(section.as_str(), key.as_str())) {
+                    assert_eq!(
+                        saved.get(key),
+                        Some(value),
+                        "the edit changed {section}.{key}"
+                    );
+                }
+            }
+        }
+        for (section, keys) in &after {
+            for key in keys.keys() {
+                assert!(
+                    EDITED.contains(&(section.as_str(), key.as_str()))
+                        || before
+                            .get(section)
+                            .is_some_and(|keys| keys.contains_key(key)),
+                    "the edit added {section}.{key}"
+                );
+            }
+        }
+
+        let ipv4 = edited.ipv4.as_mut().expect("expected an ipv4 section");
+        ipv4.method = nmrs::models::IpMethod::Auto;
+        ipv4.address_data.clear();
+        ipv4.gateway = None;
+        ipv4.dns_data.clear();
+        let patch = edited
+            .to_patch()
+            .expect("failed to build a patch that clears the static settings");
+        bounded(
+            "save the profile without its static IPv4 settings",
+            DBUS_TIMEOUT,
+            nm.update_saved_connection(&uuid_string, patch),
+        )
+        .await
+        .expect("failed to save the profile without its static IPv4 settings");
+
+        let cleared = bounded(
+            "decode the cleared profile",
+            DBUS_TIMEOUT,
+            nm.get_saved_connection(&uuid_string),
+        )
+        .await
+        .expect("failed to decode the cleared profile");
+        let cleared_ipv4 = cleared
+            .ipv4
+            .expect("expected an ipv4 section after clearing");
+        assert_eq!(cleared_ipv4.method, nmrs::models::IpMethod::Auto);
+        assert!(cleared_ipv4.addresses.is_empty());
+        assert_eq!(cleared_ipv4.gateway, None);
+        assert!(cleared_ipv4.dns.is_empty());
+
+        bounded(
+            "delete the typed settings test profile",
+            DBUS_TIMEOUT,
+            nm.delete_saved_connection(&uuid_string),
+        )
+        .await
+        .expect("failed to delete the typed settings test profile");
     })
     .catch_unwind()
     .await;
