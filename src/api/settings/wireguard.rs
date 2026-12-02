@@ -1,14 +1,16 @@
 use std::collections::HashMap;
+use std::fmt;
 
 use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 use crate::ConnectionError;
+use crate::api::models::redact_option;
 use crate::api::settings::error::SettingsError;
 
 use super::common::BoolWithDefault;
 
 /// One peer in a NetworkManager WireGuard profile.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct WireGuardPeer {
     /// The `public-key` value in a `wireguard.peers` entry.
     pub public_key: String,
@@ -24,6 +26,19 @@ pub struct WireGuardPeer {
     /// NetworkManager leaves it out for a peer without a preshared key, and
     /// drops the key of a peer that is written back without its flags.
     pub preshared_key_flags: Option<u32>,
+}
+
+impl fmt::Debug for WireGuardPeer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WireGuardPeer")
+            .field("public_key", &self.public_key)
+            .field("endpoint", &self.endpoint)
+            .field("allowed_ips", &self.allowed_ips)
+            .field("persistent_keepalive", &self.persistent_keepalive)
+            .field("preshared_key", &redact_option(&self.preshared_key))
+            .field("preshared_key_flags", &self.preshared_key_flags)
+            .finish()
+    }
 }
 
 impl WireGuardPeer {
@@ -67,7 +82,7 @@ impl From<WireGuardPeer> for HashMap<&'static str, Value<'static>> {
 }
 
 /// Typed NetworkManager `wireguard` settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WireGuardSection {
     /// The NetworkManager `wireguard.listen-port` property.
     pub listen_port: u32,
@@ -87,6 +102,22 @@ pub struct WireGuardSection {
     pub private_key_flags: u32,
     /// The NetworkManager `wireguard.peers` property.
     pub peers: Vec<WireGuardPeer>,
+}
+
+impl fmt::Debug for WireGuardSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WireGuardSection")
+            .field("listen_port", &self.listen_port)
+            .field("mtu", &self.mtu)
+            .field("fwmark", &self.fwmark)
+            .field("peer_routes", &self.peer_routes)
+            .field("ip4_auto_default_route", &self.ip4_auto_default_route)
+            .field("ip6_auto_default_route", &self.ip6_auto_default_route)
+            .field("private_key", &redact_option(&self.private_key))
+            .field("private_key_flags", &self.private_key_flags)
+            .field("peers", &self.peers)
+            .finish()
+    }
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for WireGuardSection {

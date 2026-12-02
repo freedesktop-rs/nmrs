@@ -1132,6 +1132,18 @@ fn debug_output_redacts_802_1x_secrets() {
     );
 }
 
+#[test]
+fn debug_output_redacts_wireguard_keys() {
+    let private_key = "YBk6X3pP8KjKz7+HFWzVHNqL3qTZq8hX9VxFQJ4zVmM=";
+    let preshared_key = "FpCyhws9cxwWoV4xELtfJvjJN+zQVRPISllRWgeopVE=";
+    let mut wireguard =
+        WireGuardSettings::from_raw_dict(fixtures::wireguard()).expect("wireguard loads");
+    wireguard.wireguard.private_key = Some(private_key.into());
+    wireguard.wireguard.peers[0].preshared_key = Some(preshared_key.into());
+
+    assert_debug_redacts(&wireguard, &[private_key, preshared_key]);
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,
