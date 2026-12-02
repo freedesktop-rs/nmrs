@@ -9,8 +9,8 @@ use crate::api::settings::error::SettingsError;
 pub(crate) struct CommonProfileParts {
     pub connection: ConnectionSection,
     pub proxy: Option<ProxySection>,
-    pub ipv4: IpV4Section,
-    pub ipv6: IpV6Section,
+    pub ipv4: Option<IpV4Section>,
+    pub ipv6: Option<IpV6Section>,
 }
 
 pub(crate) fn parse_common_profile(
@@ -23,16 +23,8 @@ pub(crate) fn parse_common_profile(
                 .ok_or(SettingsError::MissingField("connection"))?,
         )?,
         proxy: value.get("proxy").map(ProxySection::try_from).transpose()?,
-        ipv4: IpV4Section::try_from(
-            value
-                .get("ipv4")
-                .ok_or(SettingsError::MissingField("ipv4"))?,
-        )?,
-        ipv6: IpV6Section::try_from(
-            value
-                .get("ipv6")
-                .ok_or(SettingsError::MissingField("ipv6"))?,
-        )?,
+        ipv4: value.get("ipv4").map(IpV4Section::try_from).transpose()?,
+        ipv6: value.get("ipv6").map(IpV6Section::try_from).transpose()?,
     })
 }
 
@@ -40,14 +32,18 @@ pub(crate) fn serialize_common_profile(
     parts: &CommonProfileParts,
     output: &mut HashMap<String, HashMap<String, OwnedValue>>,
 ) -> crate::Result<()> {
-    parts.ipv4.validate()?;
-    parts.ipv6.validate()?;
     output.insert(
         "connection".into(),
         section_to_owned(parts.connection.clone())?,
     );
-    output.insert("ipv4".into(), section_to_owned(parts.ipv4.clone())?);
-    output.insert("ipv6".into(), section_to_owned(parts.ipv6.clone())?);
+    if let Some(ipv4) = &parts.ipv4 {
+        ipv4.validate()?;
+        output.insert("ipv4".into(), section_to_owned(ipv4.clone())?);
+    }
+    if let Some(ipv6) = &parts.ipv6 {
+        ipv6.validate()?;
+        output.insert("ipv6".into(), section_to_owned(ipv6.clone())?);
+    }
     if let Some(proxy) = &parts.proxy {
         output.insert("proxy".into(), section_to_owned(proxy.clone())?);
     }
@@ -120,10 +116,12 @@ macro_rules! define_typed_profile {
             )*
             /// Optional proxy settings.
             pub proxy: Option<$crate::api::settings::common::ProxySection>,
-            /// IPv4 settings.
-            pub ipv4: $crate::api::settings::common::IpV4Section,
-            /// IPv6 settings.
-            pub ipv6: $crate::api::settings::common::IpV6Section,
+            /// IPv4 settings. `None` on profiles NetworkManager gives no IP
+            /// configuration, such as bond and bridge ports.
+            pub ipv4: Option<$crate::api::settings::common::IpV4Section>,
+            /// IPv6 settings. `None` on profiles NetworkManager gives no IP
+            /// configuration, such as bond and bridge ports.
+            pub ipv6: Option<$crate::api::settings::common::IpV6Section>,
         }
 
         impl $name {

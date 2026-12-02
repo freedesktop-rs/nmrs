@@ -27,7 +27,9 @@
 //! let raw = nm.get_saved_connection_raw(&saved.uuid).await?;
 //! let mut wifi = WiFiSettings::from_raw_dict(raw)?;
 //! wifi.connection.autoconnect = false;
-//! wifi.ipv4.method = IpMethod::Manual;
+//! if let Some(ipv4) = wifi.ipv4.as_mut() {
+//!     ipv4.method = IpMethod::Manual;
+//! }
 //! nm.update_saved_connection(&saved.uuid, wifi.to_patch()?).await?;
 //! # Ok(())
 //! # }
@@ -63,6 +65,8 @@ pub mod wireguard;
 
 mod error;
 
+#[cfg(test)]
+mod fixtures;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;

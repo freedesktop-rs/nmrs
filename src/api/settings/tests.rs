@@ -2,6 +2,7 @@ use std::{collections::HashMap, net::Ipv4Addr};
 
 use super::common::{BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, Ipv4AddressData, Metered};
 use super::ethernet::EthernetSettings;
+use super::fixtures;
 use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
 use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
@@ -128,10 +129,10 @@ fn parses_wifi_settings_minimal() {
     assert_eq!(wifi.connection.name, "home-wifi");
     assert_eq!(wifi.connection.id, uuid);
     assert!(!wifi.connection.autoconnect);
-    assert_eq!(wifi.ipv4.method, IpMethod::Auto);
-    assert!(wifi.ipv4.address_data.is_empty());
-    assert!(wifi.ipv4.dns_data.is_empty());
-    assert_eq!(wifi.ipv6.method, IpMethod::Auto);
+    assert_eq!(wifi.ipv4.as_ref().unwrap().method, IpMethod::Auto);
+    assert!(wifi.ipv4.as_ref().unwrap().address_data.is_empty());
+    assert!(wifi.ipv4.as_ref().unwrap().dns_data.is_empty());
+    assert_eq!(wifi.ipv6.as_ref().unwrap().method, IpMethod::Auto);
 }
 
 #[test]
@@ -147,14 +148,19 @@ fn parses_wifi_ipv4_manual_with_addresses_and_dns() {
     );
 
     let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(wifi.ipv4.method, IpMethod::Manual);
-    assert_eq!(wifi.ipv4.address_data.len(), 1);
+    assert_eq!(wifi.ipv4.as_ref().unwrap().method, IpMethod::Manual);
+    assert_eq!(wifi.ipv4.as_ref().unwrap().address_data.len(), 1);
     assert_eq!(
-        wifi.ipv4.address_data[0].address.to_string(),
+        wifi.ipv4.as_ref().unwrap().address_data[0]
+            .address
+            .to_string(),
         "192.168.1.10"
     );
-    assert_eq!(wifi.ipv4.address_data[0].prefix, 24);
-    assert_eq!(wifi.ipv4.dns_data, vec!["8.8.8.8", "1.1.1.1"]);
+    assert_eq!(wifi.ipv4.as_ref().unwrap().address_data[0].prefix, 24);
+    assert_eq!(
+        wifi.ipv4.as_ref().unwrap().dns_data,
+        vec!["8.8.8.8", "1.1.1.1"]
+    );
 }
 
 #[test]
@@ -188,7 +194,7 @@ fn ethernet_settings_minimal() {
     assert_eq!(eth_typed.connection.name, "eth0");
     assert_eq!(eth_typed.ethernet.mtu, 1500);
     assert!(!eth_typed.ethernet.auto_negotiate);
-    assert_eq!(eth_typed.ipv4.method, IpMethod::Auto);
+    assert_eq!(eth_typed.ipv4.as_ref().unwrap().method, IpMethod::Auto);
 }
 
 #[test]
@@ -219,11 +225,15 @@ fn ipv4_address_data_emits_with_aa_sv_signature() {
     let dict = build_dict("home", uuid, b"Home", "manual", &[("10.0.0.1", 24)], &[]);
 
     let mut wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    wifi.ipv4.address_data.push(Ipv4AddressData {
-        address: std::net::Ipv4Addr::new(10, 0, 0, 50),
-        prefix: 24,
-        gateway: None,
-    });
+    wifi.ipv4
+        .as_mut()
+        .unwrap()
+        .address_data
+        .push(Ipv4AddressData {
+            address: std::net::Ipv4Addr::new(10, 0, 0, 50),
+            prefix: 24,
+            gateway: None,
+        });
 
     let out = wifi.to_owned_dict().expect("to_owned_dict ok");
     let ipv4 = out.get("ipv4").unwrap();
@@ -300,16 +310,28 @@ fn parses_finite_values_as_enums() {
     assert_eq!(wifi.wifi.band, Some(WirelessBand::Ghz5));
     assert_eq!(wifi.wifi.powersave, WirelessPowersave::Enable);
     assert_eq!(wifi.wifi.ap_isolation, BoolWithDefault::Yes);
-    assert_eq!(wifi.ipv4.auto_route_ext_gw, Some(BoolWithDefault::No));
-    assert_eq!(wifi.ipv4.replace_local_rule, Some(BoolWithDefault::Yes));
-    assert_eq!(wifi.ipv4.routed_dns, BoolWithDefault::No);
-    assert_eq!(wifi.ipv6.auto_route_ext_gw, Some(BoolWithDefault::Yes));
-    assert_eq!(wifi.ipv6.replace_local_rule, Some(BoolWithDefault::No));
-    assert_eq!(wifi.ipv6.routed_dns, BoolWithDefault::Yes);
-    assert_eq!(wifi.ipv6.address_data.len(), 1);
-    assert_eq!(wifi.ipv6.address_data[0].prefix, 64);
-    assert_eq!(wifi.ipv6.route_data.len(), 1);
-    assert_eq!(wifi.ipv6.route_data[0].prefix, 64);
+    assert_eq!(
+        wifi.ipv4.as_ref().unwrap().auto_route_ext_gw,
+        Some(BoolWithDefault::No)
+    );
+    assert_eq!(
+        wifi.ipv4.as_ref().unwrap().replace_local_rule,
+        Some(BoolWithDefault::Yes)
+    );
+    assert_eq!(wifi.ipv4.as_ref().unwrap().routed_dns, BoolWithDefault::No);
+    assert_eq!(
+        wifi.ipv6.as_ref().unwrap().auto_route_ext_gw,
+        Some(BoolWithDefault::Yes)
+    );
+    assert_eq!(
+        wifi.ipv6.as_ref().unwrap().replace_local_rule,
+        Some(BoolWithDefault::No)
+    );
+    assert_eq!(wifi.ipv6.as_ref().unwrap().routed_dns, BoolWithDefault::Yes);
+    assert_eq!(wifi.ipv6.as_ref().unwrap().address_data.len(), 1);
+    assert_eq!(wifi.ipv6.as_ref().unwrap().address_data[0].prefix, 64);
+    assert_eq!(wifi.ipv6.as_ref().unwrap().route_data.len(), 1);
+    assert_eq!(wifi.ipv6.as_ref().unwrap().route_data[0].prefix, 64);
     assert_eq!(
         wifi.wifi_security.as_ref().unwrap().fils,
         FilsMode::Optional
@@ -570,12 +592,17 @@ fn public_mutations_survive_serialization() {
     ))
     .unwrap();
     settings.connection.autoconnect = true;
-    settings.ipv4.method = IpMethod::Manual;
-    settings.ipv4.address_data.push(Ipv4AddressData {
-        address: Ipv4Addr::new(198, 51, 100, 10),
-        prefix: 24,
-        gateway: None,
-    });
+    settings.ipv4.as_mut().unwrap().method = IpMethod::Manual;
+    settings
+        .ipv4
+        .as_mut()
+        .unwrap()
+        .address_data
+        .push(Ipv4AddressData {
+            address: Ipv4Addr::new(198, 51, 100, 10),
+            prefix: 24,
+            gateway: None,
+        });
     let output = settings.to_owned_dict().unwrap();
     assert_eq!(output["connection"]["autoconnect"], bool_val(true));
     assert_eq!(output["ipv4"]["method"], str_val("manual"));
@@ -596,8 +623,8 @@ fn parse_serialize_parse_preserves_core_fields() {
     let serialized = first.to_owned_dict().unwrap();
     let second = WiFiSettings::from_raw_dict(serialized).unwrap();
     assert_eq!(second.wifi.ssid, "round-trip");
-    assert_eq!(second.ipv4.address_data.len(), 1);
-    assert_eq!(second.ipv4.dns_data, vec!["1.1.1.1"]);
+    assert_eq!(second.ipv4.as_ref().unwrap().address_data.len(), 1);
+    assert_eq!(second.ipv4.as_ref().unwrap().dns_data, vec!["1.1.1.1"]);
 }
 
 // Invalid input handling.
@@ -615,8 +642,22 @@ fn parse_failures_surface_as_settings_parse_errors() {
 #[test]
 fn missing_required_sections_are_rejected() {
     let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
-    dict.remove("ipv6");
+    dict.remove("connection");
     assert!(WiFiSettings::from_raw_dict(dict).is_err());
+}
+
+#[test]
+fn port_profiles_load_without_ip_sections() {
+    let port =
+        EthernetSettings::from_raw_dict(fixtures::bridge_port()).expect("port profile loads");
+    assert!(port.ipv4.is_none());
+    assert!(port.ipv6.is_none());
+    assert!(port.proxy.is_none());
+    assert_eq!(port.connection.master.as_deref(), Some("br0"));
+
+    let saved = port.to_owned_dict().expect("port profile serializes");
+    assert!(!saved.contains_key("ipv4"));
+    assert!(!saved.contains_key("ipv6"));
 }
 
 #[test]
@@ -646,7 +687,10 @@ fn ip6_privacy_outside_the_known_range_is_kept() {
         .insert("ip6-privacy".into(), i32_val(5));
 
     let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(wifi.ipv6.ip6_privacy, Some(Ip6Privacy::Other(5)));
+    assert_eq!(
+        wifi.ipv6.as_ref().unwrap().ip6_privacy,
+        Some(Ip6Privacy::Other(5))
+    );
     assert_eq!(
         wifi.to_owned_dict().unwrap()["ipv6"]["ip6-privacy"],
         i32_val(5)
@@ -660,7 +704,10 @@ fn unknown_ip_methods_become_other() {
     // rather than being rejected outright.
     let dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "invalid", &[], &[]);
     let wifi = WiFiSettings::from_raw_dict(dict).expect("unknown method is preserved");
-    assert_eq!(wifi.ipv4.method, IpMethod::Other("invalid".to_string()));
+    assert_eq!(
+        wifi.ipv4.as_ref().unwrap().method,
+        IpMethod::Other("invalid".to_string())
+    );
     assert_eq!(IpMethod::from("manual".to_string()), IpMethod::Manual);
 }
 
