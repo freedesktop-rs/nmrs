@@ -131,6 +131,9 @@ fn legacy_key_for(section: &str, key: &str) -> Option<&'static str> {
         ("ipv4" | "ipv6", "address-data" | "gateway") => Some("addresses"),
         ("ipv4" | "ipv6", "route-data") => Some("routes"),
         ("ipv4" | "ipv6", "dns-data") => Some("dns"),
+        ("802-3-ethernet" | "802-11-wireless", "assigned-mac-address") => {
+            Some("cloned-mac-address")
+        }
         _ => None,
     }
 }
@@ -1852,6 +1855,37 @@ mod tests {
                     assert!(merged.contains_key(other), "{section}.{other} dropped");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn setting_the_assigned_mac_drops_the_cloned_mac_the_daemon_would_read() {
+        for section in ["802-3-ethernet", "802-11-wireless"] {
+            let mut settings = HashMap::from([(
+                section.to_string(),
+                HashMap::from([
+                    (
+                        "assigned-mac-address".to_string(),
+                        owned_str("02:00:00:00:00:01"),
+                    ),
+                    (
+                        "cloned-mac-address".to_string(),
+                        OwnedValue::try_from(Value::from(vec![2u8, 0, 0, 0, 0, 1])).unwrap(),
+                    ),
+                ]),
+            )]);
+            let delta = HashMap::from([(
+                section.to_string(),
+                HashMap::from([("assigned-mac-address".to_string(), owned_str("random"))]),
+            )]);
+
+            merge_settings_patch_delta(&mut settings, delta);
+
+            assert_eq!(
+                owned_to_str(&settings[section]["assigned-mac-address"]).as_deref(),
+                Some("random")
+            );
+            assert!(!settings[section].contains_key("cloned-mac-address"));
         }
     }
 
