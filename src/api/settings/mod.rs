@@ -64,6 +64,10 @@ pub mod wireguard;
 /// Errors produced while parsing or serializing typed settings.
 pub mod error;
 
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
+
 use std::collections::HashMap;
 
 use zbus::zvariant::OwnedValue;

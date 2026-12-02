@@ -1,9 +1,9 @@
 use std::{collections::HashMap, net::Ipv4Addr};
 
-use nmrs::settings::common::{BoolWithDefault, DnsOverTls, IpMethod, Ipv4AddressData, Metered};
-use nmrs::settings::ethernet::EthernetSettings;
-use nmrs::settings::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
-use nmrs::settings::{
+use super::common::{BoolWithDefault, DnsOverTls, IpMethod, Ipv4AddressData, Metered};
+use super::ethernet::EthernetSettings;
+use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
+use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
     VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
 };
