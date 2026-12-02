@@ -7,9 +7,15 @@
 //! suitable for [`crate::NetworkManager::update_saved_connection`].
 //!
 //! Unlike the read-only decode in [`crate::models::SettingsSummary`], these
-//! structs are *editable* and lossy-free: every section key NetworkManager
-//! documents is represented, so a profile can be loaded, changed, and written
-//! back without dropping unknown fields handled elsewhere.
+//! structs are *editable*. A profile remembers what it was loaded with, and
+//! [`TypedSettings::to_patch`] writes back only the keys whose value changed
+//! and removes the ones that were cleared. Keys this module has no field for,
+//! and keys left untouched, stay as NetworkManager has them.
+//!
+//! A key NetworkManager leaves out of a profile is at its default. Fields
+//! typed `Option` read `None` for those; the others read the default value
+//! itself. Secrets are never part of `GetSettings`, so secret fields are
+//! `None` unless the dictionary came with them merged in.
 //!
 //! # Examples
 //!
@@ -17,7 +23,6 @@
 //! use nmrs::NetworkManager;
 //! use nmrs::settings::WiFiSettings;
 //! use nmrs::settings::common::IpMethod;
-//! use std::net::Ipv4Addr;
 //!
 //! # async fn run() -> nmrs::Result<()> {
 //! let nm = NetworkManager::new().await?;
@@ -95,7 +100,7 @@ pub use ethernet::{EthernetSection, EthernetSettings};
 /// Every built-in `*Settings` type implements this trait for common parsing and
 /// patch-building behavior.
 ///
-/// The companion [`TypedSettings::to_patch`] produces a merge overlay: keys and
+/// The companion [`TypedSettings::to_patch`] produces a merge patch: keys and
 /// sections you do not touch are preserved by NetworkManager when the patch is
 /// applied.
 pub trait TypedSettings: Sized {

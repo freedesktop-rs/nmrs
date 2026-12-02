@@ -266,6 +266,11 @@ macro_rules! define_typed_profile {
 
             /// Serialize this profile into NetworkManager's owned settings dictionary.
             ///
+            /// The dictionary holds every key this type models, including ones
+            /// at their default, and none it does not model. To save changes
+            /// to a loaded profile use [`to_patch`](Self::to_patch), which
+            /// leaves everything else in the profile alone.
+            ///
             /// # Errors
             /// Returns an error if an IP section is invalid or a value cannot be serialized.
             pub fn to_owned_dict(
