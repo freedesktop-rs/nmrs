@@ -552,6 +552,9 @@ Any other key is available through `get_property(Property<T>)`, e.g.
 `None` for absent keys (NetworkManager omits defaults) and for values of another
 type. `sections()` lists the sections present.
 
+`parse_settings::<T>()` parses the profile into one of the typed, editable
+[`nmrs::settings`](../guide/settings.md) structs without another D-Bus call.
+
 ### SavedConnectionBrief
 
 Lightweight: `uuid`, `id`, `connection_type`.

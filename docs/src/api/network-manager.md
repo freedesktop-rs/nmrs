@@ -194,6 +194,7 @@ devices that NetworkManager reports as `veth`.
 | `list_saved_connection_ids()` | `Result<Vec<String>>` | Just the profile names |
 | `get_saved_connection(uuid)` | `Result<SavedConnection>` | Load one profile by UUID |
 | `get_saved_connection_raw(uuid)` | `Result<HashMap<...>>` | Raw `GetSettings` map |
+| `settings::<T>(uuid)` | `Result<T>` | Load one profile as a typed, editable [`nmrs::settings`](../guide/settings.md) struct |
 | `delete_saved_connection(uuid)` | `Result<()>` | Delete a profile by UUID |
 | `update_saved_connection(uuid, patch)` | `Result<()>` | Merge a `SettingsPatch` into a profile |
 | `reload_saved_connections()` | `Result<()>` | Re-read profiles from disk |
