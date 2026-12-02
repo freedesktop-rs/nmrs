@@ -12,19 +12,24 @@ struct with one field per key, and a `*Settings` struct has one field per
 section of the profiles it loads. All of them are listed in the
 [API docs](https://docs.rs/nmrs/latest/nmrs/settings/).
 
-Every connection type has a corresponding `*Settings` struct:
+Each `*Settings` struct loads profiles of one `connection.type`:
 
 | Type | Struct | `connection.type` |
 |------|--------|-------------------|
 | Wi-Fi | `WiFiSettings` | `802-11-wireless` |
 | Ethernet | `EthernetSettings` | `802-3-ethernet` |
 | WireGuard | `WireGuardSettings` | `wireguard` |
-| VPN, OpenVPN included | `VpnSettings` | `vpn` |
+| VPN plugins such as OpenVPN | `VpnSettings` | `vpn` |
 | Bluetooth | `BluetoothSettings` | `bluetooth` |
 | Bond | `BondSettings` | `bond` |
 | Bridge | `BridgeSettings` | `bridge` |
 | VLAN | `VlanSettings` | `vlan` |
 | GSM / CDMA | `GsmSettings` / `CdmaSettings` | `gsm` / `cdma` |
+
+A profile only loads as the struct for its own type. Asking for another one
+fails with [`ConnectionError::SettingsParse`](../api/errors.md). For a type that
+is not in the table, `nm.get_saved_connection_raw(uuid)` returns the settings as
+the raw dictionary.
 
 ## Loading and editing
 
