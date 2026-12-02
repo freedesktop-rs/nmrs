@@ -107,6 +107,7 @@ pub trait TypedSettings: Sized {
     fn from_raw_dict(settings: HashMap<String, HashMap<String, OwnedValue>>)
     -> crate::Result<Self>;
 
-    /// Serialize this profile into a merge [`SettingsPatch`].
+    /// Build a merge [`SettingsPatch`] holding what changed since the profile
+    /// was loaded.
     fn to_patch(&self) -> crate::Result<SettingsPatch>;
 }

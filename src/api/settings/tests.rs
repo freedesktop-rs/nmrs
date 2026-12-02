@@ -627,6 +627,79 @@ fn parse_serialize_parse_preserves_core_fields() {
     assert_eq!(second.ipv4.as_ref().unwrap().dns_data, vec!["1.1.1.1"]);
 }
 
+// Patches.
+#[test]
+fn an_unchanged_profile_produces_an_empty_patch() {
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
+    let patch = wifi.to_patch().expect("wifi patch");
+    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
+    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+
+    let bridge = BridgeSettings::from_raw_dict(fixtures::bridge()).expect("bridge loads");
+    let patch = bridge.to_patch().expect("bridge patch");
+    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
+    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+}
+
+#[test]
+fn a_patch_carries_only_the_keys_that_changed() {
+    let mut wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
+    wifi.connection.autoconnect = false;
+
+    let patch = wifi.to_patch().expect("patch");
+    assert_eq!(
+        patch.raw_overlay,
+        Some(HashMap::from([(
+            "connection".to_string(),
+            HashMap::from([("autoconnect".to_string(), bool_val(false))]),
+        )]))
+    );
+    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+}
+
+#[test]
+fn going_from_manual_to_auto_removes_the_static_keys() {
+    let mut raw = fixtures::bridge();
+    raw.get_mut("ipv4")
+        .unwrap()
+        .insert("gateway".into(), str_val("172.17.0.254"));
+    let mut bridge = BridgeSettings::from_raw_dict(raw).expect("bridge loads");
+
+    let ipv4 = bridge.ipv4.as_mut().expect("ipv4 section");
+    ipv4.method = IpMethod::Auto;
+    ipv4.address_data.clear();
+    ipv4.gateway = None;
+
+    let patch = bridge.to_patch().expect("patch");
+    assert_eq!(
+        patch.raw_overlay,
+        Some(HashMap::from([(
+            "ipv4".to_string(),
+            HashMap::from([("method".to_string(), str_val("auto"))]),
+        )]))
+    );
+    assert_eq!(
+        patch.remove,
+        vec![
+            ("ipv4".to_string(), "address-data".to_string()),
+            ("ipv4".to_string(), "gateway".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn dropping_an_optional_section_removes_it_from_the_profile() {
+    let mut wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
+    wifi.wifi_security = None;
+
+    let patch = wifi.to_patch().expect("patch");
+    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
+    assert_eq!(
+        patch.remove,
+        vec![("802-11-wireless-security".to_string(), String::new())]
+    );
+}
+
 // Invalid input handling.
 #[test]
 fn parse_failures_surface_as_settings_parse_errors() {

@@ -1,9 +1,68 @@
 use std::collections::HashMap;
+use std::fmt;
 
 use zbus::zvariant::{Dict, OwnedValue, Value};
 
 use super::common::{ConnectionSection, IpV4Section, IpV6Section, ProxySection};
+use crate::api::models::{RawSettings, SettingsPatch};
 use crate::api::settings::error::SettingsError;
+
+/// What a profile serialized to when it was loaded.
+///
+/// A patch is the difference to this, so saving writes the keys whose typed
+/// value changed and nothing else. Keys this crate does not model never
+/// appear on either side and are left alone.
+#[derive(Clone, Default)]
+pub(crate) struct Loaded(RawSettings);
+
+impl Loaded {
+    pub(crate) fn new(settings: RawSettings) -> Self {
+        Self(settings)
+    }
+
+    /// Builds the patch that turns the loaded profile into `current`: keys
+    /// that are new or changed go in `raw_overlay`, keys and sections that
+    /// are gone go in `remove`.
+    pub(crate) fn diff(&self, current: RawSettings) -> SettingsPatch {
+        let mut remove = Vec::new();
+        for (section, keys) in &self.0 {
+            match current.get(section) {
+                Some(now) => remove.extend(
+                    keys.keys()
+                        .filter(|key| !now.contains_key(*key))
+                        .map(|key| (section.clone(), key.clone())),
+                ),
+                None => remove.push((section.clone(), String::new())),
+            }
+        }
+        remove.sort();
+
+        let mut overlay = RawSettings::new();
+        for (section, keys) in current {
+            let before = self.0.get(&section);
+            let changed: HashMap<String, OwnedValue> = keys
+                .into_iter()
+                .filter(|(key, value)| before.and_then(|keys| keys.get(key)) != Some(value))
+                .collect();
+            if !changed.is_empty() {
+                overlay.insert(section, changed);
+            }
+        }
+
+        SettingsPatch {
+            raw_overlay: (!overlay.is_empty()).then_some(overlay),
+            remove,
+            ..Default::default()
+        }
+    }
+}
+
+impl fmt::Debug for Loaded {
+    /// The map repeats every key of the profile, so it is left out of logs.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("..")
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct CommonProfileParts {
@@ -122,6 +181,7 @@ macro_rules! define_typed_profile {
             /// IPv6 settings. `None` on profiles NetworkManager gives no IP
             /// configuration, such as bond and bridge ports.
             pub ipv6: Option<$crate::api::settings::common::IpV6Section>,
+            loaded: $crate::api::settings::profile::Loaded,
         }
 
         impl $name {
@@ -145,14 +205,18 @@ macro_rules! define_typed_profile {
                         .map(<$extra_type>::try_from)
                         .transpose()?;
                 )*
-                Ok(Self {
+                let mut profile = Self {
                     connection: common.connection,
                     $field,
                     $($extra,)*
                     proxy: common.proxy,
                     ipv4: common.ipv4,
                     ipv6: common.ipv6,
-                })
+                    loaded: Default::default(),
+                };
+                profile.loaded =
+                    $crate::api::settings::profile::Loaded::new(profile.to_owned_dict()?);
+                Ok(profile)
             }
 
             /// Serialize this profile into NetworkManager's owned settings dictionary.
@@ -192,15 +256,15 @@ macro_rules! define_typed_profile {
                 Ok(result)
             }
 
-            /// Build a merge patch containing this profile's settings.
+            /// Build a merge patch holding what changed since this profile was
+            /// loaded. Keys whose value changed go in `raw_overlay`; keys that
+            /// were cleared, and sections set to `None`, go in `remove`. A
+            /// profile saved back untouched produces an empty patch.
             ///
             /// # Errors
             /// Returns an error if the profile cannot be serialized.
             pub fn to_patch(&self) -> crate::Result<crate::SettingsPatch> {
-                Ok(crate::SettingsPatch {
-                    raw_overlay: Some(self.to_owned_dict()?),
-                    ..Default::default()
-                })
+                Ok(self.loaded.diff(self.to_owned_dict()?))
             }
         }
 
