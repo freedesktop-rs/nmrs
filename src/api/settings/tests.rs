@@ -128,7 +128,7 @@ fn parses_wifi_settings_minimal() {
     let dict = build_dict("home-wifi", uuid, b"HomeWiFi", "auto", &[], &[]);
 
     let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(wifi.wifi.ssid, "HomeWiFi");
+    assert_eq!(wifi.wifi.ssid, b"HomeWiFi");
     assert_eq!(wifi.connection.name, "home-wifi");
     assert_eq!(wifi.connection.id, uuid);
     assert!(!wifi.connection.autoconnect);
@@ -617,7 +617,7 @@ fn parse_serialize_parse_preserves_core_fields() {
     let first = WiFiSettings::from_raw_dict(original).unwrap();
     let serialized = first.to_owned_dict().unwrap();
     let second = WiFiSettings::from_raw_dict(serialized).unwrap();
-    assert_eq!(second.wifi.ssid, "round-trip");
+    assert_eq!(second.wifi.ssid, b"round-trip");
     assert_eq!(second.ipv4.as_ref().unwrap().address_data.len(), 1);
     assert_eq!(second.ipv4.as_ref().unwrap().dns_data, vec!["1.1.1.1"]);
 }
@@ -717,6 +717,24 @@ fn editing_an_address_keeps_its_label() {
     assert_eq!(addresses[0]["prefix"], u32_val(25));
     assert_eq!(addresses[0]["label"], str_val("eth0:1"));
     assert!(!addresses[1].contains_key("label"));
+}
+
+#[test]
+fn an_ssid_that_is_not_utf8_loads() {
+    let ssid = b"Corp\xff\xfeNet";
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("802-11-wireless").unwrap().insert(
+        "ssid".into(),
+        OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap(),
+    );
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi.ssid, ssid);
+    assert_eq!(wifi.wifi.ssid_lossy(), "Corp\u{fffd}\u{fffd}Net");
+    assert_eq!(
+        wifi.to_owned_dict().unwrap()["802-11-wireless"]["ssid"],
+        OwnedValue::try_from(Value::from(ssid.to_vec())).unwrap()
+    );
 }
 
 #[test]

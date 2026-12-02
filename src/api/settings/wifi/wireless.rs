@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedValue, Value};
@@ -9,8 +10,10 @@ use super::super::common::BoolWithDefault;
 /// Editable NetworkManager Wi-Fi settings.
 #[derive(Debug, Clone)]
 pub struct WirelessSection {
-    /// The NetworkManager `802-11-wireless.ssid` property.
-    pub ssid: String,
+    /// The NetworkManager `802-11-wireless.ssid` property. An SSID is raw
+    /// bytes and not always valid UTF-8; [`ssid_lossy`](Self::ssid_lossy)
+    /// gives a displayable form.
+    pub ssid: Vec<u8>,
     /// The NetworkManager `802-11-wireless.mode` property.
     pub mode: WirelessMode,
     /// The NetworkManager `802-11-wireless.band` property.
@@ -45,10 +48,18 @@ pub struct WirelessSection {
     pub ap_isolation: BoolWithDefault,
 }
 
+impl WirelessSection {
+    /// The SSID as text for display, with invalid UTF-8 replaced by `U+FFFD`.
+    #[must_use]
+    pub fn ssid_lossy(&self) -> Cow<'_, str> {
+        String::from_utf8_lossy(&self.ssid)
+    }
+}
+
 impl From<WirelessSection> for HashMap<&str, Value<'_>> {
     fn from(value: WirelessSection) -> Self {
         let mut wifi = HashMap::new();
-        insert_value!(wifi, "ssid", value.ssid.into_bytes());
+        insert_value!(wifi, "ssid", value.ssid);
         insert_value!(wifi, "mode", value.mode.to_string());
         insert_opt!(wifi, "band", value.band.map(|band| band.to_string()));
         insert_opt!(wifi, "bssid", value.bssid.map(String::into_bytes));
@@ -91,7 +102,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSection {
     type Error = ConnectionError;
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(WirelessSection {
-            ssid: str::from_utf8(&extract_vec_field!(value, "ssid", u8)?)?.to_string(),
+            ssid: extract_vec_field!(value, "ssid", u8)?,
             mode: WirelessMode::from(extract_field!(value, "mode", String)?),
             band: extract_optional_field!(value, "band", String)?.map(WirelessBand::from),
             bssid: extract_optional_vec_field!(value, "bssid", u8)?
