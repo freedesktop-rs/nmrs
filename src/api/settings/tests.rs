@@ -8,7 +8,7 @@ use super::fixtures;
 use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
 use super::{
     BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
-    VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
+    TypedSettings, VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
 };
 use crate::ConnectionError;
 use uuid::Uuid;
@@ -231,11 +231,7 @@ fn ipv4_address_data_emits_with_aa_sv_signature() {
         .as_mut()
         .unwrap()
         .address_data
-        .push(Ipv4AddressData {
-            address: std::net::Ipv4Addr::new(10, 0, 0, 50),
-            prefix: 24,
-            gateway: None,
-        });
+        .push(Ipv4AddressData::new(Ipv4Addr::new(10, 0, 0, 50), 24));
 
     let out = wifi.to_owned_dict().expect("to_owned_dict ok");
     let ipv4 = out.get("ipv4").unwrap();
@@ -600,11 +596,7 @@ fn public_mutations_survive_serialization() {
         .as_mut()
         .unwrap()
         .address_data
-        .push(Ipv4AddressData {
-            address: Ipv4Addr::new(198, 51, 100, 10),
-            prefix: 24,
-            gateway: None,
-        });
+        .push(Ipv4AddressData::new(Ipv4Addr::new(198, 51, 100, 10), 24));
     let output = settings.to_owned_dict().unwrap();
     assert_eq!(output["connection"]["autoconnect"], bool_val(true));
     assert_eq!(output["ipv4"]["method"], str_val("manual"));
@@ -685,18 +677,70 @@ fn static_routes_keep_their_metric() {
     assert_eq!(IpV4Section::from(decoded).route_data[0].metric, Some(150));
 }
 
+#[test]
+fn editing_a_route_keeps_the_attributes_it_was_loaded_with() {
+    let mut wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    wired.ipv4.as_mut().expect("ipv4 section").route_data[0].next_hop =
+        Some(Ipv4Addr::new(192, 0, 2, 1));
+
+    let patch = wired.to_patch().expect("patch");
+    let overlay = patch.raw_overlay.expect("the route changed");
+    assert_eq!(
+        overlay["ipv4"].keys().collect::<Vec<_>>(),
+        ["route-data"],
+        "only the routes were touched"
+    );
+    let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["ipv4"]["route-data"].try_clone().unwrap(),
+    )
+    .expect("route-data is aa{sv}");
+    assert_eq!(routes[0]["next-hop"], str_val("192.0.2.1"));
+    assert_eq!(routes[0]["metric"], u32_val(150));
+    assert_eq!(routes[0]["table"], u32_val(100));
+    assert_eq!(routes[0]["onlink"], bool_val(true));
+}
+
+#[test]
+fn editing_an_address_keeps_its_label() {
+    let mut wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    wired.ipv4.as_mut().expect("ipv4 section").address_data[0].prefix = 25;
+
+    let patch = wired.to_patch().expect("patch");
+    let overlay = patch.raw_overlay.expect("the address changed");
+    let addresses = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["ipv4"]["address-data"].try_clone().unwrap(),
+    )
+    .expect("address-data is aa{sv}");
+    assert_eq!(addresses[0]["prefix"], u32_val(25));
+    assert_eq!(addresses[0]["label"], str_val("eth0:1"));
+    assert!(!addresses[1].contains_key("label"));
+}
+
 // Patches.
+fn assert_saves_unchanged<T: TypedSettings>(
+    what: &str,
+    raw: HashMap<String, HashMap<String, OwnedValue>>,
+) {
+    let profile = T::from_raw_dict(raw).unwrap_or_else(|e| panic!("{what} loads: {e}"));
+    let patch = profile
+        .to_patch()
+        .unwrap_or_else(|e| panic!("{what} builds a patch: {e}"));
+    assert!(
+        patch.raw_overlay.is_none(),
+        "{what}: {:?}",
+        patch.raw_overlay
+    );
+    assert!(patch.remove.is_empty(), "{what}: {:?}", patch.remove);
+}
+
 #[test]
 fn an_unchanged_profile_produces_an_empty_patch() {
-    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_psk()).expect("wifi loads");
-    let patch = wifi.to_patch().expect("wifi patch");
-    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
-    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
-
-    let bridge = BridgeSettings::from_raw_dict(fixtures::bridge()).expect("bridge loads");
-    let patch = bridge.to_patch().expect("bridge patch");
-    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
-    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+    assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
+    assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
+    assert_saves_unchanged::<EthernetSettings>("bridge port", fixtures::bridge_port());
 }
 
 #[test]

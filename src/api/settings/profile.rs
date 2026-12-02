@@ -4,6 +4,7 @@ use std::fmt;
 use zbus::zvariant::{Dict, OwnedValue, Value};
 
 use super::common::{ConnectionSection, IpV4Section, IpV6Section, ProxySection};
+use crate::api::models::property::unbox_value;
 use crate::api::models::{RawSettings, SettingsPatch};
 use crate::api::settings::error::SettingsError;
 
@@ -149,6 +150,44 @@ pub(crate) fn parse_string_map(
         result.insert(map_key, map_value);
     }
     Ok(result)
+}
+
+/// Collects the entries of an `a{sv}` dict whose key is not in `modeled`.
+///
+/// NetworkManager attaches attributes this crate has no field for, such as a
+/// route's `table`. Arrays of dicts are written back whole, so each entry
+/// keeps its own and [`with_attributes`] re-emits them.
+pub(crate) fn unmodeled_attributes(
+    dict: &Dict<'_, '_>,
+    modeled: &[&str],
+) -> Result<HashMap<String, OwnedValue>, SettingsError> {
+    let mut attributes = HashMap::new();
+    for (key, value) in dict.iter() {
+        if let Value::Str(key) = key
+            && !modeled.contains(&key.as_str())
+        {
+            attributes.insert(key.to_string(), unbox_value(value).try_to_owned()?);
+        }
+    }
+    Ok(attributes)
+}
+
+/// Completes an `a{sv}` entry with the attributes [`unmodeled_attributes`]
+/// kept. A modeled key wins over an attribute of the same name.
+pub(crate) fn with_attributes(
+    modeled: HashMap<&'static str, Value<'static>>,
+    attributes: &HashMap<String, OwnedValue>,
+) -> HashMap<String, Value<'static>> {
+    let mut entry: HashMap<String, Value<'static>> = attributes
+        .iter()
+        .map(|(key, value)| (key.clone(), Value::from(value.clone())))
+        .collect();
+    entry.extend(
+        modeled
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value)),
+    );
+    entry
 }
 
 /// Defines the profile type for one connection type: the shared `connection`,

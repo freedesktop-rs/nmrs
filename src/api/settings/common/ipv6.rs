@@ -4,6 +4,7 @@ use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
+use crate::api::settings::profile::{unmodeled_attributes, with_attributes};
 use crate::{IpAddress, IpRoute, IpSettings};
 
 use super::{BoolWithDefault, DhcpDscp, Forwarding, IpMethod};
@@ -165,7 +166,7 @@ impl From<IpV6Section> for HashMap<&str, Value<'_>> {
         insert_value!(ipv6, "addr-gen-mode", i32::from(value.addr_gen_mode));
 
         if !value.address_data.is_empty() {
-            let addresses: Vec<HashMap<&str, Value<'static>>> =
+            let addresses: Vec<HashMap<String, Value<'static>>> =
                 value.address_data.iter().map(|a| a.to_dict()).collect();
             insert_value!(ipv6, "address-data", addresses);
         }
@@ -241,7 +242,7 @@ impl From<IpV6Section> for HashMap<&str, Value<'_>> {
         insert_value!(ipv6, "required-timeout", value.required_timeout);
 
         if !value.route_data.is_empty() {
-            let routes: Vec<HashMap<&str, Value<'static>>> =
+            let routes: Vec<HashMap<String, Value<'static>>> =
                 value.route_data.iter().map(|r| r.to_dict()).collect();
             insert_value!(ipv6, "route-data", routes);
         }
@@ -474,9 +475,23 @@ pub struct Ipv6RouteData {
     /// The `metric` value in a `ipv6.route-data` entry. `None` leaves the
     /// metric to NetworkManager.
     pub metric: Option<u32>,
+    /// Attributes with no field of their own, such as `table` or `onlink`.
+    attributes: HashMap<String, OwnedValue>,
 }
 
 impl Ipv6RouteData {
+    /// A route to `dest`/`prefix` with no next hop and no explicit metric.
+    #[must_use]
+    pub fn new(dest: Ipv6Addr, prefix: u32) -> Self {
+        Self {
+            dest,
+            prefix,
+            next_hop: None,
+            metric: None,
+            attributes: HashMap::new(),
+        }
+    }
+
     fn from_dict(dict: Dict) -> Result<Ipv6RouteData, SettingsError> {
         let dest_s: String = dict
             .get(&"dest")?
@@ -510,10 +525,11 @@ impl Ipv6RouteData {
             prefix,
             next_hop,
             metric: dict.get(&"metric")?,
+            attributes: unmodeled_attributes(&dict, &["dest", "prefix", "next-hop", "metric"])?,
         })
     }
 
-    fn to_dict(&self) -> HashMap<&'static str, Value<'static>> {
+    fn to_dict(&self) -> HashMap<String, Value<'static>> {
         let mut dict = HashMap::new();
         insert_value!(dict, "dest", self.dest.to_string());
         insert_value!(dict, "prefix", self.prefix);
@@ -523,7 +539,7 @@ impl Ipv6RouteData {
             self.next_hop.map(|next_hop| next_hop.to_string())
         );
         insert_opt!(dict, "metric", self.metric);
-        dict
+        with_attributes(dict, &self.attributes)
     }
 }
 
@@ -536,9 +552,22 @@ pub struct Ipv6AddressData {
     pub prefix: u32, // e.g. 24
     /// The `gateway` value in a `ipv6.address-data` entry.
     pub gateway: Option<Ipv6Addr>,
+    /// Attributes with no field of their own, such as `label`.
+    attributes: HashMap<String, OwnedValue>,
 }
 
 impl Ipv6AddressData {
+    /// An address with the given prefix length.
+    #[must_use]
+    pub fn new(address: Ipv6Addr, prefix: u32) -> Self {
+        Self {
+            address,
+            prefix,
+            gateway: None,
+            attributes: HashMap::new(),
+        }
+    }
+
     fn from_dict(dict: Dict) -> Result<Ipv6AddressData, SettingsError> {
         let address_s: String = dict
             .get(&"address")?
@@ -571,10 +600,11 @@ impl Ipv6AddressData {
             address,
             prefix,
             gateway,
+            attributes: unmodeled_attributes(&dict, &["address", "prefix", "gateway"])?,
         })
     }
 
-    fn to_dict(&self) -> HashMap<&'static str, Value<'static>> {
+    fn to_dict(&self) -> HashMap<String, Value<'static>> {
         let mut dict = HashMap::new();
         insert_value!(dict, "address", self.address.to_string());
         insert_value!(dict, "prefix", self.prefix);
@@ -583,7 +613,7 @@ impl Ipv6AddressData {
             "gateway",
             self.gateway.map(|gateway| gateway.to_string())
         );
-        dict
+        with_attributes(dict, &self.attributes)
     }
 }
 
@@ -594,11 +624,7 @@ impl From<IpSettings<Ipv6Addr>> for IpV6Section {
             address_data: value
                 .addresses
                 .into_iter()
-                .map(|a| Ipv6AddressData {
-                    address: a.address,
-                    prefix: u32::from(a.prefix),
-                    gateway: None,
-                })
+                .map(|a| Ipv6AddressData::new(a.address, u32::from(a.prefix)))
                 .collect(),
             auto_route_ext_gw: None,
             dad_timeout: 0,
@@ -631,10 +657,9 @@ impl From<IpSettings<Ipv6Addr>> for IpV6Section {
                 .routes
                 .into_iter()
                 .map(|r| Ipv6RouteData {
-                    dest: r.dest.address,
-                    prefix: u32::from(r.dest.prefix),
                     next_hop: r.next_hop,
                     metric: r.metric,
+                    ..Ipv6RouteData::new(r.dest.address, u32::from(r.dest.prefix))
                 })
                 .collect(),
             route_metric: -1,

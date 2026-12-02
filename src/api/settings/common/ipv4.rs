@@ -4,6 +4,7 @@ use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 use crate::ConnectionError;
 use crate::api::settings::error::SettingsError;
+use crate::api::settings::profile::{unmodeled_attributes, with_attributes};
 use crate::{IpAddress, IpRoute, IpSettings};
 
 use super::{BoolWithDefault, IpMethod, parse_dns_v4};
@@ -114,7 +115,7 @@ impl From<IpV4Section> for HashMap<&str, Value<'_>> {
         let mut ipv4 = HashMap::new();
 
         if !value.address_data.is_empty() {
-            let addresses: Vec<HashMap<&str, Value<'_>>> =
+            let addresses: Vec<HashMap<String, Value<'static>>> =
                 value.address_data.iter().map(|a| a.to_dict()).collect();
             insert_value!(ipv4, "address-data", addresses);
         }
@@ -192,7 +193,7 @@ impl From<IpV4Section> for HashMap<&str, Value<'_>> {
         insert_value!(ipv4, "required-timeout", value.required_timeout);
 
         if !value.route_data.is_empty() {
-            let routes: Vec<HashMap<&str, Value<'_>>> =
+            let routes: Vec<HashMap<String, Value<'static>>> =
                 value.route_data.iter().map(|r| r.to_dict()).collect();
             insert_value!(ipv4, "route-data", routes);
         }
@@ -366,9 +367,23 @@ pub struct Ipv4RouteData {
     /// The `metric` value in a `ipv4.route-data` entry. `None` leaves the
     /// metric to NetworkManager.
     pub metric: Option<u32>,
+    /// Attributes with no field of their own, such as `table` or `onlink`.
+    attributes: HashMap<String, OwnedValue>,
 }
 
 impl Ipv4RouteData {
+    /// A route to `dest`/`prefix` with no next hop and no explicit metric.
+    #[must_use]
+    pub fn new(dest: Ipv4Addr, prefix: u32) -> Self {
+        Self {
+            dest,
+            prefix,
+            next_hop: None,
+            metric: None,
+            attributes: HashMap::new(),
+        }
+    }
+
     pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4RouteData, SettingsError> {
         let dest_s: String = dict
             .get(&"dest")?
@@ -402,10 +417,11 @@ impl Ipv4RouteData {
             prefix,
             next_hop,
             metric: dict.get(&"metric")?,
+            attributes: unmodeled_attributes(&dict, &["dest", "prefix", "next-hop", "metric"])?,
         })
     }
 
-    pub(crate) fn to_dict(&self) -> HashMap<&'static str, Value<'static>> {
+    pub(crate) fn to_dict(&self) -> HashMap<String, Value<'static>> {
         let mut dict = HashMap::new();
         insert_value!(dict, "dest", self.dest.to_string());
         insert_value!(dict, "prefix", self.prefix);
@@ -415,7 +431,7 @@ impl Ipv4RouteData {
             self.next_hop.map(|next_hop| next_hop.to_string())
         );
         insert_opt!(dict, "metric", self.metric);
-        dict
+        with_attributes(dict, &self.attributes)
     }
 }
 
@@ -428,9 +444,22 @@ pub struct Ipv4AddressData {
     pub prefix: u32,
     /// The `gateway` value in a `ipv4.address-data` entry.
     pub gateway: Option<Ipv4Addr>,
+    /// Attributes with no field of their own, such as `label`.
+    attributes: HashMap<String, OwnedValue>,
 }
 
 impl Ipv4AddressData {
+    /// An address with the given prefix length.
+    #[must_use]
+    pub fn new(address: Ipv4Addr, prefix: u32) -> Self {
+        Self {
+            address,
+            prefix,
+            gateway: None,
+            attributes: HashMap::new(),
+        }
+    }
+
     pub(crate) fn from_dict(dict: Dict) -> Result<Ipv4AddressData, SettingsError> {
         let address_s: String = dict
             .get(&"address")?
@@ -463,10 +492,11 @@ impl Ipv4AddressData {
             address,
             prefix,
             gateway,
+            attributes: unmodeled_attributes(&dict, &["address", "prefix", "gateway"])?,
         })
     }
 
-    pub(crate) fn to_dict(&self) -> HashMap<&'static str, Value<'static>> {
+    pub(crate) fn to_dict(&self) -> HashMap<String, Value<'static>> {
         let mut dict = HashMap::new();
         insert_value!(dict, "address", self.address.to_string());
         insert_value!(dict, "prefix", self.prefix);
@@ -475,7 +505,7 @@ impl Ipv4AddressData {
             "gateway",
             self.gateway.map(|gateway| gateway.to_string())
         );
-        dict
+        with_attributes(dict, &self.attributes)
     }
 }
 
@@ -675,11 +705,7 @@ impl From<IpSettings<Ipv4Addr>> for IpV4Section {
             address_data: value
                 .addresses
                 .into_iter()
-                .map(|a| Ipv4AddressData {
-                    address: a.address,
-                    prefix: u32::from(a.prefix),
-                    gateway: None,
-                })
+                .map(|a| Ipv4AddressData::new(a.address, u32::from(a.prefix)))
                 .collect(),
             auto_route_ext_gw: None,
             dad_timeout: 0,
@@ -712,10 +738,9 @@ impl From<IpSettings<Ipv4Addr>> for IpV4Section {
                 .routes
                 .into_iter()
                 .map(|r| Ipv4RouteData {
-                    dest: r.dest.address,
-                    prefix: u32::from(r.dest.prefix),
                     next_hop: r.next_hop,
                     metric: r.metric,
+                    ..Ipv4RouteData::new(r.dest.address, u32::from(r.dest.prefix))
                 })
                 .collect(),
             route_metric: -1,
