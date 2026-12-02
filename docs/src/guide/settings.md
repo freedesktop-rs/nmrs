@@ -145,9 +145,18 @@ defaults. Edit the section itself when the profile has to keep them.
 
 ## Examples
 
-The repository ships four runnable examples: Wi-Fi and Ethernet profile
-inspection, plus Wi-Fi and Ethernet edits. The edit examples print the exact
-changes and require typing `yes` before they update the saved profile.
+The repository ships four runnable examples in `examples/`:
+
+| Example | What it does |
+|---------|--------------|
+| `settings_inspect_wifi_settings` | Prints every saved Wi-Fi profile |
+| `settings_inspect_ethernet_settings` | Prints every saved Ethernet profile |
+| `settings_edit_wifi_settings` | Turns autoconnect off and adds a static IPv4 address |
+| `settings_edit_ethernet_settings` | Changes a few Ethernet options |
+
+Run one with `cargo run --example settings_inspect_wifi_settings`. The edit
+examples take the profile name as an argument, print the exact changes, and
+require typing `yes` before they update the saved profile.
 
 ## Next Steps
 
