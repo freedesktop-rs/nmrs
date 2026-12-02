@@ -322,12 +322,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV6Section {
         let addr_gen_mode_int = extract_field!(value, "addr-gen-mode", i32).unwrap_or(3);
         let addr_gen_mode = AddrGenMode::from(addr_gen_mode_int);
 
-        let ip6_privacy_int = extract_field!(value, "ip6-privacy", i32).unwrap_or(-1);
-        let ip6_privacy = if (0..=2).contains(&ip6_privacy_int) {
-            Some(Ip6Privacy::from(ip6_privacy_int))
-        } else {
-            None
-        };
+        let ip6_privacy = extract_optional_field!(value, "ip6-privacy", i32)?.map(Ip6Privacy::from);
 
         Ok(IpV6Section {
             addr_gen_mode,

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, net::Ipv4Addr};
 
-use super::common::{BoolWithDefault, DnsOverTls, IpMethod, Ipv4AddressData, Metered};
+use super::common::{BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, Ipv4AddressData, Metered};
 use super::ethernet::EthernetSettings;
 use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
 use super::{
@@ -624,6 +624,21 @@ fn unknown_enum_values_survive_a_round_trip() {
     let output = wifi.to_owned_dict().unwrap();
     assert_eq!(output["802-11-wireless"]["band"], str_val("60GHz"));
     assert_eq!(output["connection"]["metered"], i32_val(7));
+}
+
+#[test]
+fn ip6_privacy_outside_the_known_range_is_kept() {
+    let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
+    dict.get_mut("ipv6")
+        .unwrap()
+        .insert("ip6-privacy".into(), i32_val(5));
+
+    let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
+    assert_eq!(wifi.ipv6.ip6_privacy, Some(Ip6Privacy::Other(5)));
+    assert_eq!(
+        wifi.to_owned_dict().unwrap()["ipv6"]["ip6-privacy"],
+        i32_val(5)
+    );
 }
 
 #[test]
