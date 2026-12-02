@@ -110,13 +110,14 @@ impl SavedConnection {
     /// Unlike [`crate::NetworkManager::settings`], this does **not** perform any
     /// D-Bus round trip: the profile was already fetched when this
     /// [`SavedConnection`] was built, and its raw `a{sa{sv}}` dictionary is
-    /// reused. This is the zero-cost way to obtain, say, a
+    /// reused. This is the way to obtain, say, a
     /// [`crate::settings::WiFiSettings`] from a profile you already listed.
     ///
     /// # Errors
     ///
-    /// Returns [`crate::ConnectionError::SettingsParse`] if the profile is missing a
-    /// section the requested type requires.
+    /// Returns [`crate::ConnectionError::SettingsParse`] if the profile is of
+    /// another connection type than `T` loads, or is missing a section the
+    /// requested type requires.
     pub fn parse_settings<T: TypedSettings>(&self) -> crate::Result<T> {
         T::from_raw_dict(self.settings.as_ref().clone())
     }

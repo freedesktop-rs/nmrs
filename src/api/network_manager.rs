@@ -1526,8 +1526,9 @@ impl NetworkManager {
     /// # Errors
     ///
     /// Returns [`ConnectionError::SavedConnectionNotFound`] if the UUID is absent,
-    /// or [`ConnectionError::SettingsParse`] if the profile is missing a section
-    /// the requested type requires.
+    /// or [`ConnectionError::SettingsParse`] if the profile is of another
+    /// connection type than `T` loads or is missing a section the requested
+    /// type requires.
     pub async fn settings<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
         let raw = self.get_saved_connection_raw(uuid).await?;
         T::from_raw_dict(raw)
