@@ -9,10 +9,15 @@ use crate::api::settings::error::SettingsError;
 
 use super::common::BoolWithDefault;
 
-/// One peer in a NetworkManager WireGuard profile.
+/// One peer in a NetworkManager WireGuard profile, as an entry of
+/// `wireguard.peers`.
+///
+/// [`crate::WireGuardPeer`] is the peer a new connection is built from, and
+/// needs an endpoint and allowed addresses. This is the stored form, where
+/// only the public key is required.
 #[non_exhaustive]
 #[derive(Clone, PartialEq, Eq)]
-pub struct WireGuardPeer {
+pub struct WireGuardPeerEntry {
     /// The `public-key` value in a `wireguard.peers` entry.
     pub public_key: String,
     /// The `endpoint` value in a `wireguard.peers` entry.
@@ -29,9 +34,9 @@ pub struct WireGuardPeer {
     pub preshared_key_flags: Option<u32>,
 }
 
-impl fmt::Debug for WireGuardPeer {
+impl fmt::Debug for WireGuardPeerEntry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WireGuardPeer")
+        f.debug_struct("WireGuardPeerEntry")
             .field("public_key", &self.public_key)
             .field("endpoint", &self.endpoint)
             .field("allowed_ips", &self.allowed_ips)
@@ -42,7 +47,7 @@ impl fmt::Debug for WireGuardPeer {
     }
 }
 
-impl WireGuardPeer {
+impl WireGuardPeerEntry {
     /// A peer known by `public_key`, with no endpoint, allowed addresses or
     /// preshared key yet.
     #[must_use]
@@ -83,8 +88,8 @@ impl WireGuardPeer {
     }
 }
 
-impl From<WireGuardPeer> for HashMap<&'static str, Value<'static>> {
-    fn from(peer: WireGuardPeer) -> Self {
+impl From<WireGuardPeerEntry> for HashMap<&'static str, Value<'static>> {
+    fn from(peer: WireGuardPeerEntry) -> Self {
         let mut result = HashMap::new();
         insert_value!(result, "public-key", peer.public_key);
         insert_value!(result, "allowed-ips", peer.allowed_ips);
@@ -117,7 +122,7 @@ pub struct WireGuardSection {
     /// The NetworkManager `wireguard.private-key-flags` property.
     pub private_key_flags: u32,
     /// The NetworkManager `wireguard.peers` property.
-    pub peers: Vec<WireGuardPeer>,
+    pub peers: Vec<WireGuardPeerEntry>,
 }
 
 impl Default for WireGuardSection {
@@ -169,7 +174,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WireGuardSection {
                         let dict = value
                             .downcast_ref::<Dict<'_, '_>>()
                             .map_err(|_| SettingsError::FailedDowncast(("peers", "Dict")))?;
-                        WireGuardPeer::from_dict(&dict)
+                        WireGuardPeerEntry::from_dict(&dict)
                     })
                     .collect::<Result<Vec<_>, _>>()?
             }

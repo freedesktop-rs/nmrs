@@ -90,7 +90,7 @@ pub use mobile::{CdmaSection, CdmaSettings, GsmSection, GsmSettings};
 pub use vlan::{VlanProtocol, VlanSection, VlanSettings};
 pub use vpn::{OpenVpnOptions, VpnSection, VpnSettings};
 pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
-pub use wireguard::{WireGuardPeer, WireGuardSection, WireGuardSettings};
+pub use wireguard::{WireGuardPeerEntry, WireGuardSection, WireGuardSettings};
 
 pub use ethernet::{EthernetSection, EthernetSettings};
 
