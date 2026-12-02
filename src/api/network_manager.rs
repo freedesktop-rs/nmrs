@@ -1809,6 +1809,7 @@ mod tests {
 
     use super::NetworkManager;
     use crate::WifiSecurity;
+    use crate::settings::{WiFiSettings, WireGuardSettings};
 
     /// The bound `tokio::spawn` puts on a future.
     fn spawnable<F: Future + Send + 'static>(_future: F) {}
@@ -1830,6 +1831,23 @@ mod tests {
             nm.connect(&name, None, WifiSecurity::Open).await?;
             nm.forget(&name).await?;
             nm.forget_vpn(&name).await?;
+            crate::Result::Ok(())
+        });
+    }
+
+    /// `settings` is generic over the profile type, and a caller that spawns
+    /// it usually keeps the profile across a later `.await` to save it back.
+    #[test]
+    fn typed_settings_can_be_spawned() {
+        spawnable(async {
+            let nm = NetworkManager::new().await?;
+            let uuid = String::from("uuid");
+
+            let wifi: WiFiSettings = nm.settings(&uuid).await?;
+            let wireguard: WireGuardSettings = nm.settings(&uuid).await?;
+            nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
+            nm.update_saved_connection(&uuid, wireguard.to_patch()?)
+                .await?;
             crate::Result::Ok(())
         });
     }
