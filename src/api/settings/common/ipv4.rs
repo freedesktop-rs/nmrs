@@ -363,6 +363,9 @@ pub struct Ipv4RouteData {
     pub prefix: u32,
     /// The `next-hop` value in a `ipv4.route-data` entry.
     pub next_hop: Option<Ipv4Addr>,
+    /// The `metric` value in a `ipv4.route-data` entry. `None` leaves the
+    /// metric to NetworkManager.
+    pub metric: Option<u32>,
 }
 
 impl Ipv4RouteData {
@@ -398,6 +401,7 @@ impl Ipv4RouteData {
             dest,
             prefix,
             next_hop,
+            metric: dict.get(&"metric")?,
         })
     }
 
@@ -410,6 +414,7 @@ impl Ipv4RouteData {
             "next-hop",
             self.next_hop.map(|next_hop| next_hop.to_string())
         );
+        insert_opt!(dict, "metric", self.metric);
         dict
     }
 }
@@ -710,6 +715,7 @@ impl From<IpSettings<Ipv4Addr>> for IpV4Section {
                     dest: r.dest.address,
                     prefix: u32::from(r.dest.prefix),
                     next_hop: r.next_hop,
+                    metric: r.metric,
                 })
                 .collect(),
             route_metric: -1,
@@ -745,7 +751,7 @@ impl From<IpV4Section> for IpSettings<Ipv4Addr> {
                 .map(|r| IpRoute {
                     dest: IpAddress::new(r.dest, r.prefix as u8),
                     next_hop: r.next_hop,
-                    metric: None,
+                    metric: r.metric,
                 })
                 .collect(),
             never_default: value.never_default,

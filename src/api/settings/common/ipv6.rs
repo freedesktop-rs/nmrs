@@ -471,6 +471,9 @@ pub struct Ipv6RouteData {
     pub prefix: u32, // e.g. 64
     /// The `next-hop` value in a `ipv6.route-data` entry.
     pub next_hop: Option<Ipv6Addr>,
+    /// The `metric` value in a `ipv6.route-data` entry. `None` leaves the
+    /// metric to NetworkManager.
+    pub metric: Option<u32>,
 }
 
 impl Ipv6RouteData {
@@ -506,6 +509,7 @@ impl Ipv6RouteData {
             dest,
             prefix,
             next_hop,
+            metric: dict.get(&"metric")?,
         })
     }
 
@@ -518,6 +522,7 @@ impl Ipv6RouteData {
             "next-hop",
             self.next_hop.map(|next_hop| next_hop.to_string())
         );
+        insert_opt!(dict, "metric", self.metric);
         dict
     }
 }
@@ -629,6 +634,7 @@ impl From<IpSettings<Ipv6Addr>> for IpV6Section {
                     dest: r.dest.address,
                     prefix: u32::from(r.dest.prefix),
                     next_hop: r.next_hop,
+                    metric: r.metric,
                 })
                 .collect(),
             route_metric: -1,
@@ -666,7 +672,7 @@ impl From<IpV6Section> for IpSettings<Ipv6Addr> {
                 .map(|r| IpRoute {
                     dest: IpAddress::new(r.dest, r.prefix as u8),
                     next_hop: r.next_hop,
-                    metric: None,
+                    metric: r.metric,
                 })
                 .collect(),
             never_default: value.never_default,

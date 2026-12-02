@@ -1,6 +1,8 @@
 use std::{collections::HashMap, net::Ipv4Addr};
 
-use super::common::{BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, Ipv4AddressData, Metered};
+use super::common::{
+    BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, IpV4Section, Ipv4AddressData, Metered,
+};
 use super::ethernet::EthernetSettings;
 use super::fixtures;
 use super::wifi::{FilsMode, WiFiSettings, WirelessBand, WirelessPowersave};
@@ -657,6 +659,30 @@ fn static_routes_load_with_their_destination() {
         assert_eq!(routes[0]["dest"], str_val(dest), "{section}");
         assert!(!routes[0].contains_key("address"), "{section}");
     }
+}
+
+#[test]
+fn static_routes_keep_their_metric() {
+    let wired =
+        EthernetSettings::from_raw_dict(fixtures::ethernet_static()).expect("static profile");
+    let ipv4 = wired.ipv4.clone().expect("ipv4 section");
+    let ipv6 = wired.ipv6.as_ref().expect("ipv6 section");
+
+    assert_eq!(ipv4.route_data[0].metric, Some(150));
+    assert_eq!(ipv4.route_data[1].metric, None);
+    assert_eq!(ipv6.route_data[0].metric, Some(42));
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    let routes = Vec::<HashMap<String, OwnedValue>>::try_from(
+        saved["ipv4"]["route-data"].try_clone().unwrap(),
+    )
+    .expect("route-data is aa{sv}");
+    assert_eq!(routes[0]["metric"], u32_val(150));
+    assert!(!routes[1].contains_key("metric"));
+
+    let decoded = crate::IpSettings::from(ipv4);
+    assert_eq!(decoded.routes[0].metric, Some(150));
+    assert_eq!(IpV4Section::from(decoded).route_data[0].metric, Some(150));
 }
 
 // Patches.
