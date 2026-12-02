@@ -560,6 +560,29 @@ fn gsm_keys_networkmanager_leaves_out_read_as_its_defaults() {
 }
 
 #[test]
+fn bridge_options_left_at_their_default_stay_unset() {
+    let mut bridge = BridgeSettings::from_raw_dict(fixtures::bridge()).expect("bridge loads");
+    assert_eq!(bridge.bridge.stp, Some(false));
+    assert_eq!(bridge.bridge.priority, None);
+    assert_eq!(bridge.bridge.ageing_time, None);
+
+    let saved = bridge.to_owned_dict().expect("serializes");
+    assert!(!saved["bridge"].contains_key("priority"));
+    assert!(!saved["bridge"].contains_key("ageing-time"));
+
+    bridge.bridge.priority = Some(100);
+    let patch = bridge.to_patch().expect("patch");
+    assert_eq!(
+        patch.raw_overlay,
+        Some(HashMap::from([(
+            "bridge".to_string(),
+            HashMap::from([("priority".to_string(), u32_val(100))]),
+        )]))
+    );
+    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+}
+
+#[test]
 fn bridge_vlans_load_as_ranges() {
     let vlan = |start: u16, end: u16, pvid: bool, untagged: bool| -> HashMap<&str, Value<'_>> {
         HashMap::from([
