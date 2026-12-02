@@ -49,9 +49,10 @@ pub struct EthernetSection {
     /// bytes.
     pub mac_address: Option<Vec<u8>>,
     /// The NetworkManager `802-3-ethernet.mac-address-blacklist` property.
+    /// NetworkManager renamed it to `mac-address-denylist`, but the daemon
+    /// still returns the list under this key only, and ignores the new key
+    /// in an update that does not carry this one as well.
     pub mac_address_blacklist: Vec<String>,
-    /// The NetworkManager `802-3-ethernet.mac-address-denylist` property.
-    pub mac_address_denylist: Vec<String>,
     /// The NetworkManager `802-3-ethernet.mtu` property.
     pub mtu: u32,
     /// The NetworkManager `802-3-ethernet.port` property.
@@ -83,7 +84,6 @@ impl Default for EthernetSection {
             generate_mac_address_mask: None,
             mac_address: None,
             mac_address_blacklist: Vec::new(),
-            mac_address_denylist: Vec::new(),
             mtu: 0,
             port: None,
             s390_nettype: None,
@@ -134,10 +134,6 @@ impl From<EthernetSection> for HashMap<&str, Value<'_>> {
                 "mac-address-blacklist",
                 value.mac_address_blacklist
             );
-        }
-
-        if !value.mac_address_denylist.is_empty() {
-            insert_value!(ethernet, "mac-address-denylist", value.mac_address_denylist);
         }
 
         if value.mtu != 0 {
@@ -192,11 +188,6 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
             mac_address_blacklist: extract_vec_field_or_default!(
                 value,
                 "mac-address-blacklist",
-                String
-            )?,
-            mac_address_denylist: extract_vec_field_or_default!(
-                value,
-                "mac-address-denylist",
                 String
             )?,
             mtu: extract_field!(value, "mtu", u32).unwrap_or(0),

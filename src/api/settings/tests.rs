@@ -360,6 +360,30 @@ fn ethernet_mac_addresses_are_raw_bytes() {
 }
 
 #[test]
+fn the_ethernet_mac_list_is_saved_under_the_key_the_daemon_reads() {
+    // libnm clients send the list under both names.
+    let listed = string_array_val(&["00:11:22:33:44:55"]);
+    let mut raw = fixtures::ethernet();
+    let ethernet = raw.get_mut("802-3-ethernet").unwrap();
+    ethernet.insert("mac-address-blacklist".into(), listed.clone());
+    ethernet.insert("mac-address-denylist".into(), listed);
+
+    let mut wired = EthernetSettings::from_raw_dict(raw).expect("ethernet loads");
+    assert_eq!(wired.ethernet.mac_address_blacklist, ["00:11:22:33:44:55"]);
+    wired
+        .ethernet
+        .mac_address_blacklist
+        .push("66:77:88:99:AA:BB".into());
+
+    let saved = wired.to_owned_dict().expect("serializes");
+    assert_eq!(
+        saved["802-3-ethernet"]["mac-address-blacklist"],
+        string_array_val(&["00:11:22:33:44:55", "66:77:88:99:AA:BB"])
+    );
+    assert!(!saved["802-3-ethernet"].contains_key("mac-address-denylist"));
+}
+
+#[test]
 fn port_profiles_load_without_ip_sections() {
     let port =
         EthernetSettings::from_raw_dict(fixtures::bridge_port()).expect("port profile loads");
