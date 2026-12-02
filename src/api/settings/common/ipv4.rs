@@ -10,6 +10,7 @@ use crate::{IpAddress, IpRoute, IpSettings};
 use super::{BoolWithDefault, IpMethod, parse_dns_v4};
 
 /// Editable NetworkManager IPv4 settings.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct IpV4Section {
     /// The NetworkManager `ipv4.address-data` property.
@@ -356,6 +357,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IpV4Section {
 }
 
 /// An IPv4 route in NetworkManager's `ipv4.route-data` array.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct Ipv4RouteData {
     /// The `dest` value in a `ipv4.route-data` entry.
@@ -436,6 +438,7 @@ impl Ipv4RouteData {
 }
 
 /// An IPv4 address in NetworkManager's `ipv4.address-data` array.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct Ipv4AddressData {
     /// The `address` value in a `ipv4.address-data` entry.
@@ -512,12 +515,21 @@ int_enum!(LinkLocal : i32 {
 } default Default);
 
 /// Start and end addresses for a shared IPv4 DHCP range.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct SharedDhcpRangeV4 {
     /// The start IPv4 address in the shared DHCP range.
     pub start_add: Ipv4Addr,
     /// The end IPv4 address in the shared DHCP range.
     pub end_add: Ipv4Addr,
+}
+
+impl SharedDhcpRangeV4 {
+    /// A range from `start_add` through `end_add`.
+    #[must_use]
+    pub fn new(start_add: Ipv4Addr, end_add: Ipv4Addr) -> Self {
+        Self { start_add, end_add }
+    }
 }
 
 impl Display for SharedDhcpRangeV4 {
@@ -540,11 +552,12 @@ impl FromStr for SharedDhcpRangeV4 {
         let end_add = Ipv4Addr::from_str(end.trim())
             .map_err(|_| SettingsError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
 
-        Ok(SharedDhcpRangeV4 { start_add, end_add })
+        Ok(SharedDhcpRangeV4::new(start_add, end_add))
     }
 }
 
 /// An IPv4 policy-routing rule.
+#[non_exhaustive]
 #[derive(Debug, Default, Clone)]
 pub struct Ipv4RoutingRule {
     /// The `action` value in a `ipv4.routing-rules` entry.
@@ -703,16 +716,14 @@ impl Ipv4RoutingRule {
     }
 }
 
-impl From<IpSettings<Ipv4Addr>> for IpV4Section {
-    fn from(value: IpSettings<Ipv4Addr>) -> Self {
+impl Default for IpV4Section {
+    /// Every key at NetworkManager's default, which is what a section with
+    /// nothing in it means: automatic configuration.
+    fn default() -> Self {
         Self {
-            address_data: value
-                .addresses
-                .into_iter()
-                .map(|a| Ipv4AddressData::new(a.address, u32::from(a.prefix)))
-                .collect(),
+            address_data: Vec::new(),
             auto_route_ext_gw: None,
-            dad_timeout: 0,
+            dad_timeout: -1,
             dhcp_client_id: None,
             dhcp_dscp: None,
             dhcp_fqdn: None,
@@ -725,19 +736,44 @@ impl From<IpSettings<Ipv4Addr>> for IpV4Section {
             dhcp_send_release: BoolWithDefault::Default,
             dhcp_timeout: 0,
             dhcp_vendor_class_identifier: None,
-            dns_data: value.dns.iter().map(ToString::to_string).collect(),
+            dns_data: Vec::new(),
             dns_options: Vec::new(),
             dns_priority: 0,
-            dns_search: value.dns_search,
+            dns_search: Vec::new(),
             forwarding: Forwarding::Default,
-            ignore_auto_dns: value.ignore_auto_dns,
+            ignore_auto_dns: false,
             ignore_auto_routes: false,
             link_local: LinkLocal::Default,
             may_fail: true,
-            method: value.method,
-            never_default: value.never_default,
+            method: IpMethod::Auto,
+            never_default: false,
             replace_local_rule: None,
             required_timeout: -1,
+            route_data: Vec::new(),
+            route_metric: -1,
+            route_table: 0,
+            routed_dns: BoolWithDefault::Default,
+            shared_dhcp_lease_time: 0,
+            shared_dhcp_range: None,
+            gateway: None,
+            routing_rules: Vec::new(),
+        }
+    }
+}
+
+impl From<IpSettings<Ipv4Addr>> for IpV4Section {
+    fn from(value: IpSettings<Ipv4Addr>) -> Self {
+        Self {
+            address_data: value
+                .addresses
+                .into_iter()
+                .map(|a| Ipv4AddressData::new(a.address, u32::from(a.prefix)))
+                .collect(),
+            dns_data: value.dns.iter().map(ToString::to_string).collect(),
+            dns_search: value.dns_search,
+            ignore_auto_dns: value.ignore_auto_dns,
+            method: value.method,
+            never_default: value.never_default,
             route_data: value
                 .routes
                 .into_iter()
@@ -747,13 +783,8 @@ impl From<IpSettings<Ipv4Addr>> for IpV4Section {
                     ..Ipv4RouteData::new(r.dest.address, u32::from(r.dest.prefix))
                 })
                 .collect(),
-            route_metric: -1,
-            route_table: 0,
-            routed_dns: BoolWithDefault::Default,
-            shared_dhcp_lease_time: 0,
-            shared_dhcp_range: None,
             gateway: value.gateway.map(|g| g.to_string()),
-            routing_rules: Vec::new(),
+            ..Self::default()
         }
     }
 }
@@ -792,6 +823,15 @@ impl From<IpV4Section> for IpSettings<Ipv4Addr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = IpV4Section::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(IpV4Section::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
+    }
 
     #[test]
     fn shared_dhcp_range_displays_the_form_it_parses() {

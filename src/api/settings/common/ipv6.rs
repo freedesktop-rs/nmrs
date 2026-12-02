@@ -53,6 +53,7 @@ fn parse_dns_v6(map: &HashMap<String, OwnedValue>) -> Result<Vec<String>, Settin
 }
 
 /// Editable NetworkManager IPv6 settings.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct IpV6Section {
     /// The NetworkManager `ipv6.addr-gen-mode` property.
@@ -396,12 +397,21 @@ int_enum!(Ip6Privacy : i32 {
 } default Unknown);
 
 /// Start and end addresses for a shared IPv6 DHCP range.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct SharedDhcpRangeV6 {
     /// The start IPv6 address in the shared DHCP range.
     pub start_add: Ipv6Addr,
     /// The end IPv6 address in the shared DHCP range.
     pub end_add: Ipv6Addr,
+}
+
+impl SharedDhcpRangeV6 {
+    /// A range from `start_add` through `end_add`.
+    #[must_use]
+    pub fn new(start_add: Ipv6Addr, end_add: Ipv6Addr) -> Self {
+        Self { start_add, end_add }
+    }
 }
 
 impl Display for SharedDhcpRangeV6 {
@@ -424,10 +434,11 @@ impl FromStr for SharedDhcpRangeV6 {
         let end_add = Ipv6Addr::from_str(end.trim())
             .map_err(|_| SettingsError::FromStrError(s.to_string(), "SharedDhcpRange"))?;
 
-        Ok(SharedDhcpRangeV6 { start_add, end_add })
+        Ok(SharedDhcpRangeV6::new(start_add, end_add))
     }
 }
 /// An IPv6 route in NetworkManager's `ipv6.route-data` array.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct Ipv6RouteData {
     /// The `dest` value in a `ipv6.route-data` entry.
@@ -508,6 +519,7 @@ impl Ipv6RouteData {
 }
 
 /// An IPv6 address in NetworkManager's `ipv6.address-data` array.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct Ipv6AddressData {
     /// The `address` value in a `ipv6.address-data` entry.
@@ -562,17 +574,15 @@ impl Ipv6AddressData {
     }
 }
 
-impl From<IpSettings<Ipv6Addr>> for IpV6Section {
-    fn from(value: IpSettings<Ipv6Addr>) -> Self {
+impl Default for IpV6Section {
+    /// Every key at NetworkManager's default, which is what a section with
+    /// nothing in it means: automatic configuration.
+    fn default() -> Self {
         Self {
             addr_gen_mode: AddrGenMode::Default,
-            address_data: value
-                .addresses
-                .into_iter()
-                .map(|a| Ipv6AddressData::new(a.address, u32::from(a.prefix)))
-                .collect(),
+            address_data: Vec::new(),
             auto_route_ext_gw: None,
-            dad_timeout: 0,
+            dad_timeout: -1,
             dhcp_dscp: None,
             dhcp_duid: None,
             dhcp_hostname: None,
@@ -583,21 +593,48 @@ impl From<IpSettings<Ipv6Addr>> for IpV6Section {
             dhcp_send_hostname_v2: BoolWithDefault::Default,
             dhcp_send_release: BoolWithDefault::Default,
             dhcp_timeout: 0,
-            dns_data: value.dns.iter().map(ToString::to_string).collect(),
+            dns_data: Vec::new(),
             dns_options: Vec::new(),
             dns_priority: 0,
-            dns_search: value.dns_search,
+            dns_search: Vec::new(),
             forwarding: Forwarding::Default,
-            ignore_auto_dns: value.ignore_auto_dns,
+            ignore_auto_dns: false,
             ignore_auto_routes: false,
             ip6_privacy: None,
             may_fail: true,
-            method: value.method,
+            method: IpMethod::Auto,
             mtu: 0,
-            never_default: value.never_default,
+            never_default: false,
             ra_timeout: 0,
             replace_local_rule: None,
             required_timeout: -1,
+            route_data: Vec::new(),
+            route_metric: -1,
+            route_table: 0,
+            routed_dns: BoolWithDefault::Default,
+            shared_dhcp_lease_time: 0,
+            shared_dhcp_range: None,
+            temp_preferred_lifetime: 0,
+            temp_valid_lifetime: 0,
+            token: None,
+            gateway: None,
+        }
+    }
+}
+
+impl From<IpSettings<Ipv6Addr>> for IpV6Section {
+    fn from(value: IpSettings<Ipv6Addr>) -> Self {
+        Self {
+            address_data: value
+                .addresses
+                .into_iter()
+                .map(|a| Ipv6AddressData::new(a.address, u32::from(a.prefix)))
+                .collect(),
+            dns_data: value.dns.iter().map(ToString::to_string).collect(),
+            dns_search: value.dns_search,
+            ignore_auto_dns: value.ignore_auto_dns,
+            method: value.method,
+            never_default: value.never_default,
             route_data: value
                 .routes
                 .into_iter()
@@ -607,15 +644,8 @@ impl From<IpSettings<Ipv6Addr>> for IpV6Section {
                     ..Ipv6RouteData::new(r.dest.address, u32::from(r.dest.prefix))
                 })
                 .collect(),
-            route_metric: -1,
-            route_table: 0,
-            routed_dns: BoolWithDefault::Default,
-            shared_dhcp_lease_time: 0,
-            shared_dhcp_range: None,
-            temp_preferred_lifetime: -1,
-            temp_valid_lifetime: -1,
-            token: None,
             gateway: value.gateway.map(|g| g.to_string()),
+            ..Self::default()
         }
     }
 }
@@ -654,6 +684,15 @@ impl From<IpV6Section> for IpSettings<Ipv6Addr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = IpV6Section::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(IpV6Section::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
+    }
 
     #[test]
     fn shared_dhcp_range_displays_the_form_it_parses() {
