@@ -14,7 +14,7 @@ pub struct IeeeAuthSection {
     /// The NetworkManager `802-1x.domain-match` property.
     pub domain_match: Option<String>,
     /// The NetworkManager `802-1x.identity` property.
-    pub identity: String,
+    pub identity: Option<String>,
     /// The NetworkManager `802-1x.password` property.
     pub password: Option<String>,
     /// The NetworkManager `802-1x.ca-cert` property.
@@ -111,7 +111,7 @@ impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
             "eap",
             value.eap.iter().map(|x| x.to_string()).collect::<Vec<_>>()
         );
-        insert_value!(ieee_auth, "identity", value.identity);
+        insert_opt!(ieee_auth, "identity", value.identity);
         insert_opt!(ieee_auth, "anonymous-identity", value.anonymous_identity);
         insert_opt!(ieee_auth, "domain-match", value.domain_match);
         insert_opt!(ieee_auth, "password", value.password);
@@ -265,7 +265,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for IeeeAuthSection {
                 .into_iter()
                 .map(IeeeAuthEap::from)
                 .collect(),
-            identity: extract_field!(value, "identity", String)?,
+            identity: extract_optional_field!(value, "identity", String)?,
             anonymous_identity: extract_optional_field!(value, "anonymous-identity", String)?,
             domain_match: extract_optional_field!(value, "domain-match", String)?,
             password: extract_optional_field!(value, "password", String)?,

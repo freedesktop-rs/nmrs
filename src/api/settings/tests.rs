@@ -787,6 +787,21 @@ fn inner_eap_methods_have_their_own_variants() {
 }
 
 #[test]
+fn an_802_1x_section_without_an_identity_loads() {
+    let mut raw = fixtures::wifi_enterprise();
+    raw.get_mut("802-1x").unwrap().remove("identity");
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.ieee_auth.as_ref().unwrap().identity, None);
+
+    let wifi = WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).expect("wifi loads");
+    assert_eq!(
+        wifi.ieee_auth.as_ref().unwrap().identity.as_deref(),
+        Some("user@example.com")
+    );
+}
+
+#[test]
 fn wifi_mac_addresses_are_raw_bytes() {
     let bssid = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
     let mac = [0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb];
