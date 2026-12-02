@@ -119,20 +119,29 @@ key that is missing, has an unexpected D-Bus type, or holds a value the struct
 cannot represent, and its `reason` says which. `nm.settings(uuid)` also returns
 `SavedConnectionNotFound` when NetworkManager has no profile with that UUID.
 
-## IP configuration
+## Converting to and from `IpSettings`
 
-Both the editable `IpV4Section` / `IpV6Section` and the decoded
-[`IpSettings`](../api/models.md#savedconnection) share the `nmrs::IpMethod`
-enum. You can move between the two representations:
+A [`SavedConnection`](../api/models.md#savedconnection) carries its IP
+configuration as the decoded `IpSettings`, in its `ipv4` and `ipv6` fields. The
+editable `IpV4Section` / `IpV6Section` convert into that type and back. Both
+sides use the same `IpMethod` enum, which `nmrs::settings` re-exports from the
+crate root:
 
 ```rust
 use nmrs::IpSettings;
 use nmrs::settings::IpV4Section;
 use std::net::Ipv4Addr;
 
-let decoded: IpSettings<Ipv4Addr> = some_section.clone().into();
+let section: IpV4Section = wifi.ipv4.clone().unwrap_or_default();
+let decoded: IpSettings<Ipv4Addr> = section.into();
 let editable: IpV4Section = decoded.into();
 ```
+
+`IpSettings` holds the method, addresses, gateway, DNS servers and search
+domains, routes, and the `never-default` and `ignore-auto-dns` flags. Converting
+a section into it drops every other key, such as the DHCP options, `may-fail`,
+and the routing rules, and converting back fills them with NetworkManager's
+defaults. Edit the section itself when the profile has to keep them.
 
 ## Examples
 
