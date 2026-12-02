@@ -30,7 +30,8 @@ pub struct VpnSection {
 pub struct OpenVpnOptions {
     /// OpenVPN remote host or address.
     pub remote: Option<String>,
-    /// OpenVPN transport type (`tun` or `tap`).
+    /// How the connection authenticates: `tls`, `password`, `password-tls`
+    /// or `static-key`.
     pub connection_type: Option<String>,
     /// Whether OpenVPN uses TCP instead of UDP.
     pub proto_tcp: Option<bool>,
@@ -50,8 +51,11 @@ pub struct OpenVpnOptions {
     pub tunnel_mtu: Option<u32>,
     /// The OpenVPN `compress` option.
     pub compress: Option<String>,
-    /// Expected remote certificate role, if configured.
-    pub remote_cert_tls: Option<bool>,
+    /// The legacy OpenVPN `comp-lzo` option, which profiles use in place of
+    /// `compress`.
+    pub comp_lzo: Option<String>,
+    /// Expected remote certificate role, `server` or `client`, if configured.
+    pub remote_cert_tls: Option<String>,
 }
 
 impl OpenVpnOptions {
@@ -75,11 +79,9 @@ impl OpenVpnOptions {
             cert: data.get("cert").cloned(),
             key: data.get("key").cloned(),
             tunnel_mtu: data.get("tunnel-mtu").and_then(|value| value.parse().ok()),
-            compress: data
-                .get("compress")
-                .or_else(|| data.get("comp-lzo"))
-                .cloned(),
-            remote_cert_tls: bool_value("remote-cert-tls"),
+            compress: data.get("compress").cloned(),
+            comp_lzo: data.get("comp-lzo").cloned(),
+            remote_cert_tls: data.get("remote-cert-tls").cloned(),
         }
     }
 
@@ -95,7 +97,7 @@ impl OpenVpnOptions {
         set!("remote", self.remote.clone());
         set!("connection-type", self.connection_type.clone());
         if let Some(value) = self.proto_tcp {
-            data.insert("proto-tcp".into(), value.to_string());
+            data.insert("proto-tcp".into(), if value { "yes" } else { "no" }.into());
         }
         set!("username", self.username.clone());
         set!("auth", self.auth.clone());
@@ -107,9 +109,8 @@ impl OpenVpnOptions {
             data.insert("tunnel-mtu".into(), value.to_string());
         }
         set!("compress", self.compress.clone());
-        if let Some(value) = self.remote_cert_tls {
-            data.insert("remote-cert-tls".into(), value.to_string());
-        }
+        set!("comp-lzo", self.comp_lzo.clone());
+        set!("remote-cert-tls", self.remote_cert_tls.clone());
     }
 }
 
@@ -163,3 +164,47 @@ impl VpnSettings {
 
 /// OpenVPN uses the standard VPN section with plugin-specific string data.
 pub type OpenVpnSettings = VpnSettings;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data<const N: usize>(entries: [(&str, &str); N]) -> HashMap<String, String> {
+        entries
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn openvpn_options_write_back_the_values_the_plugin_reads() {
+        let stored = data([
+            ("remote", "vpn.example.com:1194"),
+            ("connection-type", "password-tls"),
+            ("proto-tcp", "yes"),
+            ("remote-cert-tls", "server"),
+            ("comp-lzo", "adaptive"),
+        ]);
+
+        let options = OpenVpnOptions::from_data(&stored);
+        assert_eq!(options.proto_tcp, Some(true));
+        assert_eq!(options.remote_cert_tls.as_deref(), Some("server"));
+        assert_eq!(options.comp_lzo.as_deref(), Some("adaptive"));
+        assert_eq!(options.compress, None);
+
+        let mut written = HashMap::new();
+        options.apply_to_data(&mut written);
+        assert_eq!(written, stored);
+    }
+
+    #[test]
+    fn openvpn_udp_is_written_as_no() {
+        let options = OpenVpnOptions {
+            proto_tcp: Some(false),
+            ..Default::default()
+        };
+        let mut written = HashMap::new();
+        options.apply_to_data(&mut written);
+        assert_eq!(written, data([("proto-tcp", "no")]));
+    }
+}

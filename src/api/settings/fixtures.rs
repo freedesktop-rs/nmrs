@@ -312,6 +312,42 @@ pub(crate) fn cdma() -> RawSettings {
     ])
 }
 
+/// An OpenVPN profile as libnm serializes it without secrets.
+pub(crate) fn vpn_openvpn() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "Office VPN",
+                "4c2e8a6f-0d91-4b3c-a7e5-8f1b3d5c7e92",
+                "vpn",
+                [],
+            ),
+        ),
+        (
+            "vpn",
+            section([
+                (
+                    "data",
+                    Value::from(HashMap::from([
+                        ("connection-type".to_string(), "password-tls".to_string()),
+                        ("proto-tcp".to_string(), "yes".to_string()),
+                        ("remote".to_string(), "vpn.example.com:1194".to_string()),
+                    ])),
+                ),
+                (
+                    "service-type",
+                    Value::from("org.freedesktop.NetworkManager.openvpn"),
+                ),
+                ("user-name", Value::from("alice")),
+            ]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {

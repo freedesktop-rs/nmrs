@@ -1007,6 +1007,7 @@ fn an_unchanged_profile_produces_an_empty_patch() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
     assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<VpnSettings>("vpn", fixtures::vpn_openvpn());
     assert_saves_unchanged::<GsmSettings>("gsm", fixtures::gsm());
     assert_saves_unchanged::<CdmaSettings>("cdma", fixtures::cdma());
     assert_saves_unchanged::<BluetoothSettings>("bluetooth", fixtures::bluetooth());
