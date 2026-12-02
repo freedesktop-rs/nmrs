@@ -25,7 +25,8 @@ string_enum!(S390NettypeType {
 });
 
 /// Editable NetworkManager Ethernet settings.
-#[derive(Debug, Default, Clone)]
+#[non_exhaustive]
+#[derive(Debug, Clone)]
 pub struct EthernetSection {
     /// The NetworkManager `802-3-ethernet.accept-all-mac-addresses` property.
     pub accept_all_mac_addresses: BoolWithDefault,
@@ -67,6 +68,32 @@ pub struct EthernetSection {
     pub wake_on_lan: u32,
     /// The NetworkManager `802-3-ethernet.wake-on-lan-password` property.
     pub wake_on_lan_password: Option<String>,
+}
+
+impl Default for EthernetSection {
+    /// Every key at NetworkManager's default. `wake-on-lan` defaults to `1`,
+    /// which defers to the global setting; `0` would turn it off.
+    fn default() -> Self {
+        Self {
+            accept_all_mac_addresses: BoolWithDefault::Default,
+            assigned_mac_address: None,
+            cloned_mac_address: None,
+            auto_negotiate: false,
+            duplex: None,
+            generate_mac_address_mask: None,
+            mac_address: None,
+            mac_address_blacklist: Vec::new(),
+            mac_address_denylist: Vec::new(),
+            mtu: 0,
+            port: None,
+            s390_nettype: None,
+            s390_options: HashMap::new(),
+            s390_subchannels: Vec::new(),
+            speed: 0,
+            wake_on_lan: 1,
+            wake_on_lan_password: None,
+        }
+    }
 }
 
 impl From<EthernetSection> for HashMap<&str, Value<'_>> {
@@ -182,5 +209,19 @@ impl TryFrom<&HashMap<String, OwnedValue>> for EthernetSection {
             wake_on_lan: extract_field!(value, "wake-on-lan", u32).unwrap_or(1),
             wake_on_lan_password: extract_optional_field!(value, "wake-on-lan-password", String)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = EthernetSection::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(EthernetSection::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
     }
 }
