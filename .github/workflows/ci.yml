@@ -189,11 +189,13 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      # Prebuilt binary (GitHub Releases + checksums); avoids compiling the tool every run.
+      # Prebuilt binary; avoids compiling the tool every run. cargo-binstall
+      # fetches the upstream release when install-action does not list the
+      # version yet, which happens right after a new release.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-semver-checks@0.52.0
-          fallback: none
+          fallback: cargo-binstall
 
       # Smarter cache than hand-rolled keys; pairs well with semver-checks rustdoc builds.
       - uses: Swatinem/rust-cache@v2
