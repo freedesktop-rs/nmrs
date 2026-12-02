@@ -207,6 +207,7 @@ macro_rules! define_typed_profile {
         }
     ) => {
         $(#[$meta])*
+        #[non_exhaustive]
         #[derive(Debug, Clone)]
         pub struct $name {
             /// Shared connection metadata.
