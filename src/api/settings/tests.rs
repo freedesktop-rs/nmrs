@@ -12,8 +12,8 @@ use super::wifi::{
     WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave,
 };
 use super::{
-    BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings, GsmSettings,
-    TypedSettings, VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
+    BluetoothSection, BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings,
+    GsmSettings, TypedSettings, VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
 };
 use crate::ConnectionError;
 use uuid::Uuid;
@@ -646,10 +646,14 @@ fn bridge_vlans_load_as_ranges() {
 #[test]
 fn bluetooth_settings_parse_and_round_trip_typed_fields() {
     let bdaddr = [0x00, 0x1a, 0x7d, 0xda, 0x71, 0x13];
-    let settings =
+    let mut settings =
         BluetoothSettings::from_raw_dict(fixtures::bluetooth()).expect("Bluetooth parse");
     assert_eq!(settings.bluetooth.bdaddr, bdaddr);
     assert_eq!(settings.bluetooth.bt_type, BluetoothType::PanU);
+
+    settings.bluetooth = BluetoothSection::new(bdaddr, BluetoothType::PanU);
+    let patch = settings.to_patch().expect("patch");
+    assert!(patch.raw_overlay.is_none(), "{:?}", patch.raw_overlay);
 
     let output = settings.to_owned_dict().expect("Bluetooth serialize");
     assert_eq!(output["bluetooth"]["bdaddr"], bytes_val(&bdaddr));

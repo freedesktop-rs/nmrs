@@ -14,12 +14,24 @@ string_enum!(
 );
 
 /// Typed NetworkManager `bluetooth` settings.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct BluetoothSection {
     /// The NetworkManager `bluetooth.bdaddr` property, as six raw bytes.
     pub bdaddr: Vec<u8>,
     /// The Bluetooth network role (`bluetooth.type`).
     pub bt_type: BluetoothType,
+}
+
+impl BluetoothSection {
+    /// A section for the device at `bdaddr`, used in the given role.
+    #[must_use]
+    pub fn new(bdaddr: impl Into<Vec<u8>>, bt_type: BluetoothType) -> Self {
+        Self {
+            bdaddr: bdaddr.into(),
+            bt_type,
+        }
+    }
 }
 
 impl TryFrom<&HashMap<String, OwnedValue>> for BluetoothSection {
