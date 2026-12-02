@@ -112,8 +112,12 @@ for saved in nm.list_saved_connections().await? {
 
 ## Error handling
 
-All settings methods return `nmrs::Result`. Parse failures surface as
-[`ConnectionError::SettingsParse`](../api/errors.md).
+All settings methods return `nmrs::Result`, whose error type is
+[`ConnectionError`](../api/errors.md). A profile that does not load as the
+requested struct gives `ConnectionError::SettingsParse`. Its `field` names the
+key that is missing, has an unexpected D-Bus type, or holds a value the struct
+cannot represent, and its `reason` says which. `nm.settings(uuid)` also returns
+`SavedConnectionNotFound` when NetworkManager has no profile with that UUID.
 
 ## IP configuration
 
