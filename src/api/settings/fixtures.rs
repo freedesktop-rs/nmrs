@@ -255,6 +255,34 @@ pub(crate) fn wireguard() -> RawSettings {
     ])
 }
 
+/// A Bluetooth PAN profile as libnm serializes it.
+pub(crate) fn bluetooth() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "Phone",
+                "8a4f2e6d-1c3b-4d7a-9f50-2b6e8c1d3a74",
+                "bluetooth",
+                [],
+            ),
+        ),
+        (
+            "bluetooth",
+            section([
+                (
+                    "bdaddr",
+                    Value::from(vec![0x00u8, 0x1a, 0x7d, 0xda, 0x71, 0x13]),
+                ),
+                ("type", Value::from("panu")),
+            ]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {

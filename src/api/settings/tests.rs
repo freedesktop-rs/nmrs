@@ -552,19 +552,14 @@ fn editing_a_wireguard_peer_keeps_its_preshared_key_flags() {
 
 #[test]
 fn bluetooth_settings_parse_and_round_trip_typed_fields() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("phone", uuid, b"bluetooth", "auto", &[], &[]);
-    let mut bluetooth = HashMap::new();
-    bluetooth.insert("bdaddr".to_string(), str_val("00:1A:7D:DA:71:13"));
-    bluetooth.insert("type".to_string(), str_val("panu"));
-    dict.insert("bluetooth".to_string(), bluetooth);
-
-    let settings = BluetoothSettings::from_raw_dict(dict).expect("Bluetooth parse");
-    assert_eq!(settings.bluetooth.bdaddr, "00:1A:7D:DA:71:13");
+    let bdaddr = [0x00, 0x1a, 0x7d, 0xda, 0x71, 0x13];
+    let settings =
+        BluetoothSettings::from_raw_dict(fixtures::bluetooth()).expect("Bluetooth parse");
+    assert_eq!(settings.bluetooth.bdaddr, bdaddr);
     assert_eq!(settings.bluetooth.bt_type, BluetoothType::PanU);
 
     let output = settings.to_owned_dict().expect("Bluetooth serialize");
-    assert_eq!(output["bluetooth"]["bdaddr"], str_val("00:1A:7D:DA:71:13"));
+    assert_eq!(output["bluetooth"]["bdaddr"], bytes_val(&bdaddr));
     assert_eq!(output["bluetooth"]["type"], str_val("panu"));
 }
 
@@ -1004,6 +999,7 @@ fn an_unchanged_profile_produces_an_empty_patch() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
     assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<BluetoothSettings>("bluetooth", fixtures::bluetooth());
     assert_saves_unchanged::<WireGuardSettings>("wireguard", fixtures::wireguard());
     assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
     assert_saves_unchanged::<EthernetSettings>("bridge port", fixtures::bridge_port());

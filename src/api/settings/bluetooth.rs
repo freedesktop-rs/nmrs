@@ -16,8 +16,8 @@ string_enum!(
 /// Typed NetworkManager `bluetooth` settings.
 #[derive(Debug, Clone)]
 pub struct BluetoothSection {
-    /// The NetworkManager `bluetooth.bdaddr` property.
-    pub bdaddr: String,
+    /// The NetworkManager `bluetooth.bdaddr` property, as six raw bytes.
+    pub bdaddr: Vec<u8>,
     /// The Bluetooth network role (`bluetooth.type`).
     pub bt_type: BluetoothType,
 }
@@ -27,7 +27,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for BluetoothSection {
 
     fn try_from(value: &HashMap<String, OwnedValue>) -> Result<Self, Self::Error> {
         Ok(Self {
-            bdaddr: extract_field!(value, "bdaddr", String)?,
+            bdaddr: extract_vec_field!(value, "bdaddr", u8)?,
             bt_type: BluetoothType::from(extract_field!(value, "type", String)?),
         })
     }
