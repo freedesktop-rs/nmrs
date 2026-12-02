@@ -41,6 +41,7 @@ int_enum!(MultiConnect {
 } default Default);
 
 /// Common NetworkManager connection metadata and behavior.
+#[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct ConnectionSection {
     /// The NetworkManager `connection.interface-name` property.

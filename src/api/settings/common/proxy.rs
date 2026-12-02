@@ -5,7 +5,8 @@ use zbus::zvariant::{OwnedValue, Value};
 use crate::ConnectionError;
 
 /// NetworkManager proxy settings.
-#[derive(Debug, Clone)]
+#[non_exhaustive]
+#[derive(Debug, Default, Clone)]
 pub struct ProxySection {
     /// The NetworkManager `proxy.browser-only` property.
     pub browser_only: bool,
@@ -37,5 +38,19 @@ impl TryFrom<&HashMap<String, OwnedValue>> for ProxySection {
             pac_script: extract_optional_field!(value, "pac-script", String)?,
             pac_url: extract_optional_field!(value, "pac-url", String)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = ProxySection::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(ProxySection::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
     }
 }
