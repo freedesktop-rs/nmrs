@@ -111,8 +111,8 @@ fn parses_wifi_settings_minimal() {
 
     let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
     assert_eq!(wifi.wifi.ssid, b"HomeWiFi");
-    assert_eq!(wifi.connection.name, "home-wifi");
-    assert_eq!(wifi.connection.id, uuid);
+    assert_eq!(wifi.connection.id, "home-wifi");
+    assert_eq!(wifi.connection.uuid, uuid);
     assert!(!wifi.connection.autoconnect);
     assert_eq!(wifi.ipv4.as_ref().unwrap().method, IpMethod::Auto);
     assert!(wifi.ipv4.as_ref().unwrap().address_data.is_empty());
@@ -306,7 +306,7 @@ fn ethernet_settings_minimal() {
         .insert("mtu".into(), u32_val(1500));
 
     let eth_typed = EthernetSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(eth_typed.connection.name, "Wired connection 1");
+    assert_eq!(eth_typed.connection.id, "Wired connection 1");
     assert_eq!(eth_typed.connection.autoconnect_priority, -999);
     assert_eq!(eth_typed.ethernet.mtu, 1500);
     assert!(!eth_typed.ethernet.auto_negotiate);

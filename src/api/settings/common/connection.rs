@@ -57,9 +57,9 @@ pub struct ConnectionSection {
     /// The NetworkManager profile type (`connection.type`).
     pub connection_type: SettingsType,
     /// The connection UUID (`connection.uuid`).
-    pub id: Uuid,
+    pub uuid: Uuid,
     /// The human-readable profile name (`connection.id`).
-    pub name: String,
+    pub id: String,
     /// The NetworkManager `connection.autoconnect-slaves` property.
     pub autoconnect_slaves: Option<i32>,
     /// The NetworkManager `connection.dns-over-tls` property.
@@ -112,9 +112,9 @@ impl From<ConnectionSection> for HashMap<&str, Value<'_>> {
             value.autoconnect_priority
         );
         insert_value!(connection, "autoconnect-retries", value.autoconnect_retries);
-        insert_value!(connection, "id", value.name);
+        insert_value!(connection, "id", value.id);
         insert_value!(connection, "type", value.connection_type.to_string());
-        insert_value!(connection, "uuid", value.id.to_string());
+        insert_value!(connection, "uuid", value.uuid.to_string());
         insert_opt!(connection, "autoconnect-slaves", value.autoconnect_slaves);
         insert_value!(connection, "dns-over-tls", i32::from(value.dns_over_tls));
         insert_value!(
@@ -160,9 +160,9 @@ impl TryFrom<&HashMap<String, OwnedValue>> for ConnectionSection {
             autoconnect_priority: extract_field!(value, "autoconnect-priority", i32).unwrap_or(0),
             autoconnect_retries: extract_field!(value, "autoconnect-retries", i32).unwrap_or(-1),
             connection_type: SettingsType::from(extract_field!(value, "type", String)?),
-            id: Uuid::try_parse(&extract_field!(value, "uuid", String)?)
+            uuid: Uuid::try_parse(&extract_field!(value, "uuid", String)?)
                 .map_err(SettingsError::from)?,
-            name: extract_field!(value, "id", String)?,
+            id: extract_field!(value, "id", String)?,
             autoconnect_slaves: extract_optional_field!(value, "autoconnect-slaves", i32)?,
             dns_over_tls: DnsOverTls::from(
                 extract_field!(value, "dns-over-tls", i32).unwrap_or(-1),
