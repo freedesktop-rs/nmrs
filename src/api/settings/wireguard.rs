@@ -20,6 +20,10 @@ pub struct WireGuardPeer {
     pub persistent_keepalive: Option<u32>,
     /// The `preshared-key` value in a `wireguard.peers` entry.
     pub preshared_key: Option<String>,
+    /// The `preshared-key-flags` value in a `wireguard.peers` entry.
+    /// NetworkManager leaves it out for a peer without a preshared key, and
+    /// drops the key of a peer that is written back without its flags.
+    pub preshared_key_flags: Option<u32>,
 }
 
 impl WireGuardPeer {
@@ -44,6 +48,7 @@ impl WireGuardPeer {
             allowed_ips,
             persistent_keepalive: dict.get::<_, u32>(&"persistent-keepalive")?,
             preshared_key: dict.get::<_, String>(&"preshared-key")?,
+            preshared_key_flags: dict.get::<_, u32>(&"preshared-key-flags")?,
         })
     }
 }
@@ -56,6 +61,7 @@ impl From<WireGuardPeer> for HashMap<&'static str, Value<'static>> {
         insert_opt!(result, "endpoint", peer.endpoint);
         insert_opt!(result, "persistent-keepalive", peer.persistent_keepalive);
         insert_opt!(result, "preshared-key", peer.preshared_key);
+        insert_opt!(result, "preshared-key-flags", peer.preshared_key_flags);
         result
     }
 }

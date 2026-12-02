@@ -529,6 +529,28 @@ fn wireguard_settings_parse_and_round_trip_peers() {
 }
 
 #[test]
+fn editing_a_wireguard_peer_keeps_its_preshared_key_flags() {
+    let mut wireguard =
+        WireGuardSettings::from_raw_dict(fixtures::wireguard()).expect("wireguard loads");
+    assert_eq!(wireguard.wireguard.peers[0].preshared_key_flags, Some(0));
+    assert_eq!(wireguard.wireguard.peers[1].preshared_key_flags, None);
+
+    wireguard.wireguard.peers[0].endpoint = Some("vpn.example.com:51821".into());
+    let overlay = wireguard
+        .to_patch()
+        .expect("patch")
+        .raw_overlay
+        .expect("a peer changed");
+    let peers = Vec::<HashMap<String, OwnedValue>>::try_from(
+        overlay["wireguard"]["peers"].try_clone().unwrap(),
+    )
+    .expect("peers is aa{sv}");
+    assert_eq!(peers[0]["endpoint"], str_val("vpn.example.com:51821"));
+    assert_eq!(peers[0]["preshared-key-flags"], u32_val(0));
+    assert!(!peers[1].contains_key("preshared-key-flags"));
+}
+
+#[test]
 fn bluetooth_settings_parse_and_round_trip_typed_fields() {
     let uuid = Uuid::new_v4();
     let mut dict = build_dict("phone", uuid, b"bluetooth", "auto", &[], &[]);
@@ -982,6 +1004,7 @@ fn an_unchanged_profile_produces_an_empty_patch() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
     assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<WireGuardSettings>("wireguard", fixtures::wireguard());
     assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
     assert_saves_unchanged::<EthernetSettings>("bridge port", fixtures::bridge_port());
 }

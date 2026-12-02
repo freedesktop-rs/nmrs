@@ -207,6 +207,54 @@ pub(crate) fn wifi_enterprise() -> RawSettings {
     ])
 }
 
+/// A WireGuard profile as libnm serializes it without secrets. The first
+/// peer has a preshared key, which shows only as its flags; the second has
+/// nothing but a public key.
+pub(crate) fn wireguard() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "wg0",
+                "3d6c1b7e-52a9-4f08-b1c4-9e7a0d5f2c63",
+                "wireguard",
+                [("interface-name", Value::from("wg0"))],
+            ),
+        ),
+        (
+            "wireguard",
+            section([
+                ("fwmark", Value::from(51u32)),
+                ("ip4-auto-default-route", Value::from(1i32)),
+                ("listen-port", Value::from(51820u32)),
+                ("mtu", Value::from(1380u32)),
+                (
+                    "peers",
+                    dicts([
+                        dict([
+                            (
+                                "public-key",
+                                Value::from("HIgo9xNzJMWLKAShlKl6/bUT1VI9Q0SDBXGtLXkPFXc="),
+                            ),
+                            ("endpoint", Value::from("vpn.example.com:51820")),
+                            ("preshared-key-flags", Value::from(0u32)),
+                            ("persistent-keepalive", Value::from(25u32)),
+                            ("allowed-ips", strings(["10.0.0.0/24", "::/0"])),
+                        ]),
+                        dict([(
+                            "public-key",
+                            Value::from("xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg="),
+                        )]),
+                    ]),
+                ),
+            ]),
+        ),
+        ("ipv4", ipv4("disabled")),
+        ("ipv6", ipv6("disabled")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {
