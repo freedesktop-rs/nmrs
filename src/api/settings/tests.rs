@@ -1185,19 +1185,21 @@ fn assert_saves_unchanged<T: TypedSettings>(
 }
 
 #[test]
-fn an_unchanged_profile_produces_an_empty_patch() {
+fn every_profile_type_saves_back_unchanged() {
     assert_saves_unchanged::<WiFiSettings>("wifi", fixtures::wifi_psk());
     assert_saves_unchanged::<WiFiSettings>("enterprise wifi", fixtures::wifi_enterprise());
+    assert_saves_unchanged::<EthernetSettings>("ethernet", fixtures::ethernet());
+    assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
+    assert_saves_unchanged::<EthernetSettings>("bridge port", fixtures::bridge_port());
     assert_saves_unchanged::<BridgeSettings>("bridge", fixtures::bridge());
+    assert_saves_unchanged::<BondSettings>("bond", fixtures::bond());
     assert_saves_unchanged::<VlanSettings>("vlan", fixtures::vlan());
     assert_saves_unchanged::<VlanSettings>("vlan by mac", fixtures::vlan_by_mac());
     assert_saves_unchanged::<VpnSettings>("vpn", fixtures::vpn_openvpn());
+    assert_saves_unchanged::<WireGuardSettings>("wireguard", fixtures::wireguard());
+    assert_saves_unchanged::<BluetoothSettings>("bluetooth", fixtures::bluetooth());
     assert_saves_unchanged::<GsmSettings>("gsm", fixtures::gsm());
     assert_saves_unchanged::<CdmaSettings>("cdma", fixtures::cdma());
-    assert_saves_unchanged::<BluetoothSettings>("bluetooth", fixtures::bluetooth());
-    assert_saves_unchanged::<WireGuardSettings>("wireguard", fixtures::wireguard());
-    assert_saves_unchanged::<EthernetSettings>("static ethernet", fixtures::ethernet_static());
-    assert_saves_unchanged::<EthernetSettings>("bridge port", fixtures::bridge_port());
 }
 
 #[test]

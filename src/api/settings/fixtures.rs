@@ -419,6 +419,34 @@ pub(crate) fn vlan_by_mac() -> RawSettings {
     ])
 }
 
+/// An 802.3ad bond as libnm serializes it.
+pub(crate) fn bond() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "bond0",
+                "d4f6a8c0-3e52-4b17-9a6d-5c8e0b2d4f69",
+                "bond",
+                [("interface-name", Value::from("bond0"))],
+            ),
+        ),
+        (
+            "bond",
+            section([(
+                "options",
+                Value::from(HashMap::from([
+                    ("miimon".to_string(), "100".to_string()),
+                    ("mode".to_string(), "802.3ad".to_string()),
+                ])),
+            )]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
+        ("proxy", section([])),
+    ])
+}
+
 /// The bridge Docker creates, from `GetSettings`: a static IPv4 address,
 /// IPv6 left alone, and every bridge option but `stp` at its default.
 pub(crate) fn bridge() -> RawSettings {
@@ -464,6 +492,38 @@ pub(crate) fn bridge() -> RawSettings {
         ),
         ("ipv4", ipv4),
         ("ipv6", ipv6("ignore")),
+        ("proxy", section([])),
+    ])
+}
+
+/// The wired profile NetworkManager creates on its own for a device, from
+/// `GetSettings`.
+pub(crate) fn ethernet() -> RawSettings {
+    profile([
+        (
+            "connection",
+            connection(
+                "Wired connection 1",
+                "6b0d3f8e-2c71-4a95-b4e6-0a9c7e5d3f12",
+                "802-3-ethernet",
+                [
+                    ("autoconnect-priority", Value::from(-999i32)),
+                    ("interface-name", Value::from("eth0")),
+                ],
+            ),
+        ),
+        (
+            "802-3-ethernet",
+            section([
+                ("auto-negotiate", Value::from(false)),
+                (
+                    "s390-options",
+                    Value::from(HashMap::<String, String>::new()),
+                ),
+            ]),
+        ),
+        ("ipv4", ipv4("auto")),
+        ("ipv6", ipv6("auto")),
         ("proxy", section([])),
     ])
 }
