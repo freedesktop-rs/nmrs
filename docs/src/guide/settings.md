@@ -54,9 +54,16 @@ async fn main() -> nmrs::Result<()> {
 }
 ```
 
-`to_patch()` returns a [`SettingsPatch`](../api/models.md#settingspatch) that only contains
-the keys you touched; NetworkManager preserves everything else in the saved
-profile.
+The struct remembers the settings it was loaded with. `to_patch()` compares
+them with the fields as they are now and returns the difference as a
+[`SettingsPatch`](../api/models.md#settingspatch). Keys whose value changed go
+in its `raw_overlay` field. Keys that were cleared, such as a gateway set to
+`None`, go in its `remove` field, and so does a section set to `None`. A struct
+that was not edited gives an empty patch.
+
+[`update_saved_connection`](./profiles.md#updating-a-profile) reads the profile
+again and merges the patch into it, so every key the edit left alone keeps the
+value NetworkManager has for it, including keys these structs do not model.
 
 ## Parsing from an already-loaded profile
 
