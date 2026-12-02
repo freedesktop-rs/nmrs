@@ -8,6 +8,7 @@ use crate::api::models::Redacted;
 use crate::api::settings::profile::parse_string_map;
 
 /// Typed NetworkManager `vpn` settings.
+#[non_exhaustive]
 #[derive(Clone)]
 pub struct VpnSection {
     /// The NetworkManager `vpn.service-type` property.
@@ -22,6 +23,22 @@ pub struct VpnSection {
     pub data: HashMap<String, String>,
     /// VPN plugin-specific secret key/value options.
     pub secrets: HashMap<String, String>,
+}
+
+impl VpnSection {
+    /// A section for the plugin `service_type`, such as
+    /// `org.freedesktop.NetworkManager.openvpn`, with no options set.
+    #[must_use]
+    pub fn new(service_type: impl Into<String>) -> Self {
+        Self {
+            service_type: service_type.into(),
+            user_name: None,
+            persistent: false,
+            timeout: 0,
+            data: HashMap::new(),
+            secrets: HashMap::new(),
+        }
+    }
 }
 
 impl fmt::Debug for VpnSection {
@@ -41,6 +58,7 @@ impl fmt::Debug for VpnSection {
 ///
 /// The original string map remains available on [`VpnSection::data`] because
 /// OpenVPN plugins add options across NetworkManager versions.
+#[non_exhaustive]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OpenVpnOptions {
     /// OpenVPN remote host or address.
@@ -189,6 +207,20 @@ mod tests {
             .into_iter()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn new_is_what_a_section_with_only_a_service_type_parses_to() {
+        let service_type = "org.freedesktop.NetworkManager.openvpn";
+        let stored = HashMap::from([(
+            "service-type".to_string(),
+            OwnedValue::try_from(Value::from(service_type)).expect("owned service-type"),
+        )]);
+        let parsed = VpnSection::try_from(&stored).expect("section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(VpnSection::new(service_type)),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
     }
 
     #[test]
