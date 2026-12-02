@@ -4,7 +4,7 @@ use zbus::zvariant::{Array, Dict, OwnedValue, Value};
 
 use crate::api::settings::error::SettingsError;
 
-use super::common::{BoolWithDefault, ConnectionSection, IpV4Section, IpV6Section, ProxySection};
+use super::common::BoolWithDefault;
 
 /// One peer in a NetworkManager WireGuard profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,104 +147,10 @@ impl From<WireGuardSection> for HashMap<&'static str, Value<'static>> {
     }
 }
 
-/// Typed editable representation of a saved WireGuard connection profile.
-#[derive(Debug, Clone)]
-pub struct WireGuardSettings {
-    /// Shared connection metadata.
-    pub connection: ConnectionSection,
-    /// WireGuard settings.
-    pub wireguard: WireGuardSection,
-    /// Optional proxy settings.
-    pub proxy: Option<ProxySection>,
-    /// IPv4 settings.
-    pub ipv4: IpV4Section,
-    /// IPv6 settings.
-    pub ipv6: IpV6Section,
-}
-
-impl WireGuardSettings {
-    /// Parse the raw NetworkManager settings dictionary into WireGuard settings.
-    ///
-    /// # Errors
-    /// Returns an error when a required section or value is absent or invalid.
-    pub fn from_raw_dict(
-        value: HashMap<String, HashMap<String, OwnedValue>>,
-    ) -> Result<Self, SettingsError> {
-        let connection = ConnectionSection::try_from(
-            value
-                .get("connection")
-                .ok_or(SettingsError::MissingField("connection"))?,
-        )?;
-        let wireguard = WireGuardSection::try_from(
-            value
-                .get("wireguard")
-                .ok_or(SettingsError::MissingField("wireguard"))?,
-        )?;
-        let proxy = value.get("proxy").map(ProxySection::try_from).transpose()?;
-        let ipv4 = IpV4Section::try_from(
-            value
-                .get("ipv4")
-                .ok_or(SettingsError::MissingField("ipv4"))?,
-        )?;
-        let ipv6 = IpV6Section::try_from(
-            value
-                .get("ipv6")
-                .ok_or(SettingsError::MissingField("ipv6"))?,
-        )?;
-        Ok(Self {
-            connection,
-            wireguard,
-            proxy,
-            ipv4,
-            ipv6,
-        })
+define_typed_profile! {
+    /// Typed editable representation of a saved WireGuard connection profile.
+    WireGuardSettings {
+        /// WireGuard settings.
+        wireguard: WireGuardSection = "wireguard",
     }
-
-    /// Serialize these settings into NetworkManager's owned settings dictionary.
-    ///
-    /// # Errors
-    /// Returns an error if an IP section is invalid or a value cannot be serialized.
-    pub fn to_owned_dict(
-        &self,
-    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>, SettingsError> {
-        self.ipv4.validate()?;
-        self.ipv6.validate()?;
-        let mut result = HashMap::new();
-        insert_section(&mut result, "connection", self.connection.clone())?;
-        insert_section(&mut result, "wireguard", self.wireguard.clone())?;
-        insert_section(&mut result, "ipv4", self.ipv4.clone())?;
-        insert_section(&mut result, "ipv6", self.ipv6.clone())?;
-        if let Some(proxy) = &self.proxy {
-            insert_section(&mut result, "proxy", proxy.clone())?;
-        }
-        Ok(result)
-    }
-
-    /// Build a merge patch containing these settings.
-    ///
-    /// # Errors
-    /// Returns an error if these settings cannot be serialized.
-    pub fn to_patch(&self) -> Result<crate::SettingsPatch, crate::ConnectionError> {
-        Ok(crate::SettingsPatch {
-            raw_overlay: Some(self.to_owned_dict()?),
-            ..Default::default()
-        })
-    }
-}
-
-fn insert_section<T>(
-    output: &mut HashMap<String, HashMap<String, OwnedValue>>,
-    name: &str,
-    section: T,
-) -> Result<(), SettingsError>
-where
-    T: Into<HashMap<&'static str, Value<'static>>>,
-{
-    let fields = section
-        .into()
-        .into_iter()
-        .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
-        .collect::<Result<HashMap<_, _>, SettingsError>>()?;
-    output.insert(name.to_string(), fields);
-    Ok(())
 }
