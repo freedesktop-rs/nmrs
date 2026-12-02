@@ -10,7 +10,7 @@ use uuid::Uuid;
 use zvariant::Value;
 
 use super::connection_builder::{ConnectionBuilder, IpConfig};
-use crate::api::models::{ConnectionError, ConnectionOptions, WireGuardPeer};
+use crate::api::models::{ConnectionError, WireGuardPeer};
 use crate::core::wireguard_conf;
 use crate::types::constants::secret_flags;
 
@@ -268,35 +268,7 @@ impl WireGuardBuilder {
         self
     }
 
-    // Delegation methods to inner ConnectionBuilder
-
-    /// Applies connection options.
-    #[must_use]
-    pub fn options(mut self, opts: &ConnectionOptions) -> Self {
-        self.inner = self.inner.options(opts);
-        self
-    }
-
-    /// Enables or disables automatic connection.
-    #[must_use]
-    pub fn autoconnect(mut self, enabled: bool) -> Self {
-        self.inner = self.inner.autoconnect(enabled);
-        self
-    }
-
-    /// Sets autoconnect priority.
-    #[must_use]
-    pub fn autoconnect_priority(mut self, priority: i32) -> Self {
-        self.inner = self.inner.autoconnect_priority(priority);
-        self
-    }
-
-    /// Sets autoconnect retry limit.
-    #[must_use]
-    pub fn autoconnect_retries(mut self, retries: i32) -> Self {
-        self.inner = self.inner.autoconnect_retries(retries);
-        self
-    }
+    delegate_connection_settings!();
 
     /// Builds the final WireGuard connection settings.
     ///
