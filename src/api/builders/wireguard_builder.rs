@@ -268,7 +268,7 @@ impl WireGuardBuilder {
         self
     }
 
-    delegate_connection_settings!();
+    delegate_connection_setters!();
 
     /// Builds the final WireGuard connection settings.
     ///

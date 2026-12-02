@@ -136,7 +136,7 @@ impl BondBuilder {
         self
     }
 
-    delegate_connection_settings!(uuid;
+    delegate_connection_setters!(uuid;
         ///
         /// NetworkManager activates an autoconnect bond as soon as it is saved.
     );
@@ -224,7 +224,7 @@ impl BondPortBuilder {
         self
     }
 
-    delegate_connection_settings!(uuid);
+    delegate_connection_setters!(uuid);
 
     /// Builds the bond port connection settings.
     ///

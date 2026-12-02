@@ -11,9 +11,9 @@
 ///
 /// Must be invoked inside an `impl` block whose type has an
 /// `inner: ConnectionBuilder` field.
-macro_rules! delegate_connection_settings {
+macro_rules! delegate_connection_setters {
     (uuid) => {
-        delegate_connection_settings!(uuid;);
+        delegate_connection_setters!(uuid;);
     };
     (uuid;$(#[doc = $autoconnect_doc:literal])*) => {
         /// Sets a specific UUID for the connection. Random by default.
@@ -23,7 +23,7 @@ macro_rules! delegate_connection_settings {
             self
         }
 
-        delegate_connection_settings!($(#[doc = $autoconnect_doc])*);
+        delegate_connection_setters!($(#[doc = $autoconnect_doc])*);
     };
     ($(#[doc = $autoconnect_doc:literal])*) => {
         /// Applies connection options.
