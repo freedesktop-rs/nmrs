@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::fmt;
 
 use zbus::zvariant::{OwnedValue, Value};
 
 use crate::ConnectionError;
+use crate::api::models::redact_option;
 
 string_enum!(WirelessAuthAlg {
     Open => "open",
@@ -48,7 +50,7 @@ int_enum!(WepKeyType: u32 {
 } default NotSpecified);
 
 /// Editable Wi-Fi security settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WirelessSecuritySection {
     /// The NetworkManager `802-11-wireless-security.key-mgmt` property.
     pub key_mgmt: WirelessSecurityKeyMgmt,
@@ -92,6 +94,33 @@ pub struct WirelessSecuritySection {
     /// set of flags: `0x1` disabled, `0x2` any method, `0x4` push button,
     /// `0x8` PIN. `0` leaves the choice to NetworkManager.
     pub wps_method: u32,
+}
+
+impl fmt::Debug for WirelessSecuritySection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WirelessSecuritySection")
+            .field("key_mgmt", &self.key_mgmt)
+            .field("psk", &redact_option(&self.psk))
+            .field("auth_alg", &self.auth_alg)
+            .field("fils", &self.fils)
+            .field("group", &self.group)
+            .field("leap_password", &redact_option(&self.leap_password))
+            .field("leap_password_flags", &self.leap_password_flags)
+            .field("leap_username", &self.leap_username)
+            .field("pairwise", &self.pairwise)
+            .field("pmf", &self.pmf)
+            .field("proto", &self.proto)
+            .field("psk_flags", &self.psk_flags)
+            .field("wep_key_type", &self.wep_key_type)
+            .field("wep_key0", &redact_option(&self.wep_key0))
+            .field("wep_key1", &redact_option(&self.wep_key1))
+            .field("wep_key2", &redact_option(&self.wep_key2))
+            .field("wep_key3", &redact_option(&self.wep_key3))
+            .field("wep_key_flags", &self.wep_key_flags)
+            .field("wep_tx_keyidx", &self.wep_tx_keyidx)
+            .field("wps_method", &self.wps_method)
+            .finish()
+    }
 }
 
 impl From<WirelessSecuritySection> for HashMap<&str, Value<'_>> {

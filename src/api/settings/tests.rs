@@ -1070,6 +1070,33 @@ fn editing_a_routing_rule_keeps_attributes_it_has_no_field_for() {
     assert_eq!(rules[0]["from-a-newer-daemon"], u32_val(7));
 }
 
+// Secrets in debug output.
+fn assert_debug_redacts<T: std::fmt::Debug>(value: &T, secrets: &[&str]) {
+    let output = format!("{value:?}");
+    assert!(
+        output.contains("[REDACTED]"),
+        "debug output did not mark redacted fields: {output}"
+    );
+    for secret in secrets {
+        assert!(
+            !output.contains(secret),
+            "debug output exposed secret {secret:?}: {output}"
+        );
+    }
+}
+
+#[test]
+fn debug_output_redacts_wifi_keys() {
+    let mut raw = fixtures::wifi_psk();
+    let security = raw.get_mut("802-11-wireless-security").unwrap();
+    security.insert("psk".into(), str_val("hunter2-psk"));
+    security.insert("wep-key0".into(), str_val("wep-key-zero"));
+    security.insert("leap-password".into(), str_val("leap-secret"));
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_debug_redacts(&wifi, &["hunter2-psk", "wep-key-zero", "leap-secret"]);
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,
