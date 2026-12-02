@@ -45,12 +45,6 @@ pub struct WirelessSection {
     pub ap_isolation: BoolWithDefault,
 }
 
-impl WirelessSection {
-    pub(crate) const fn get_name() -> &'static str {
-        "802-11-wireless"
-    }
-}
-
 impl From<WirelessSection> for HashMap<&str, Value<'_>> {
     fn from(value: WirelessSection) -> Self {
         let mut wifi = HashMap::new();

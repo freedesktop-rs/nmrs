@@ -17,12 +17,6 @@ pub struct ProxySection {
     pub pac_url: Option<String>,
 }
 
-impl ProxySection {
-    pub(crate) const fn get_name() -> &'static str {
-        "proxy"
-    }
-}
-
 impl From<ProxySection> for HashMap<&str, Value<'_>> {
     fn from(value: ProxySection) -> Self {
         let mut proxy = HashMap::new();

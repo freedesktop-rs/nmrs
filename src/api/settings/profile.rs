@@ -65,21 +65,6 @@ where
         .collect()
 }
 
-pub(crate) fn sections_to_owned(
-    sections: HashMap<&str, HashMap<&str, Value<'_>>>,
-) -> Result<HashMap<String, HashMap<String, OwnedValue>>, SettingsError> {
-    sections
-        .into_iter()
-        .map(|(section, fields)| {
-            let fields = fields
-                .into_iter()
-                .map(|(key, value)| Ok((key.to_string(), value.try_into_owned()?)))
-                .collect::<Result<_, SettingsError>>()?;
-            Ok((section.to_string(), fields))
-        })
-        .collect()
-}
-
 /// Defines the profile type for one connection type: the shared `connection`,
 /// `proxy`, `ipv4` and `ipv6` sections, the section the type is named after,
 /// and any optional sections that can accompany it.

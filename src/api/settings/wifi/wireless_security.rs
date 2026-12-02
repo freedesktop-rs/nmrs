@@ -97,12 +97,6 @@ pub struct WirelessSecuritySection {
     pub wps_method: WpsMethod,
 }
 
-impl WirelessSecuritySection {
-    pub(crate) const fn get_name() -> &'static str {
-        "802-11-wireless-security"
-    }
-}
-
 impl From<WirelessSecuritySection> for HashMap<&str, Value<'_>> {
     fn from(value: WirelessSecuritySection) -> Self {
         let mut wifi_security = HashMap::new();

@@ -103,12 +103,6 @@ pub struct IeeeAuthSection {
     pub system_ca_certs: bool,
 }
 
-impl IeeeAuthSection {
-    pub(crate) const fn get_name() -> &'static str {
-        "802-1x"
-    }
-}
-
 impl From<IeeeAuthSection> for HashMap<&str, Value<'_>> {
     fn from(value: IeeeAuthSection) -> Self {
         let mut ieee_auth = HashMap::new();

@@ -136,10 +136,6 @@ pub struct IpV6Section {
 }
 
 impl IpV6Section {
-    pub(crate) const fn get_name() -> &'static str {
-        "ipv6"
-    }
-
     pub(crate) fn validate(&self) -> Result<(), SettingsError> {
         for address in &self.address_data {
             if address.prefix > 128 {

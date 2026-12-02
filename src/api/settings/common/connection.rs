@@ -98,12 +98,6 @@ pub struct ConnectionSection {
     pub zone: Option<String>,
 }
 
-impl ConnectionSection {
-    pub(crate) const fn get_name() -> &'static str {
-        "connection"
-    }
-}
-
 impl From<ConnectionSection> for HashMap<&str, Value<'_>> {
     fn from(value: ConnectionSection) -> Self {
         let mut connection = HashMap::new();

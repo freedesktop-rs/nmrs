@@ -77,15 +77,6 @@ macro_rules! extract_optional_field {
     };
 }
 
-macro_rules! extract_map {
-    ($map:expr, $key:expr) => {
-        $map.get($key)
-            .ok_or(crate::api::settings::error::SettingsError::MissingField(
-                $key,
-            ))
-    };
-}
-
 /// Insert `$field` into `$map` under `$key` as a zvariant [`Value`], but only
 /// when the field is `Some`. Used by the `From<…> for HashMap<…, Value>`
 /// serialization impls so an absent optional field is simply omitted.
