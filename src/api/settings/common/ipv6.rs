@@ -550,8 +550,6 @@ pub struct Ipv6AddressData {
     pub address: Ipv6Addr,
     /// The address prefix length in bits.
     pub prefix: u32, // e.g. 24
-    /// The `gateway` value in a `ipv6.address-data` entry.
-    pub gateway: Option<Ipv6Addr>,
     /// Attributes with no field of their own, such as `label`.
     attributes: HashMap<String, OwnedValue>,
 }
@@ -563,7 +561,6 @@ impl Ipv6AddressData {
         Self {
             address,
             prefix,
-            gateway: None,
             attributes: HashMap::new(),
         }
     }
@@ -586,21 +583,10 @@ impl Ipv6AddressData {
             ));
         }
 
-        let mut gateway = None;
-        if let Some(gateway_s) = dict.get::<_, String>(&"gateway")? {
-            gateway = Some(Ipv6Addr::from_str(&gateway_s).map_err(|e| {
-                SettingsError::FromStrError(
-                    format!("ipv6 address gateway {gateway_s}: {e}"),
-                    "Ipv6Addr",
-                )
-            })?);
-        }
-
         Ok(Ipv6AddressData {
             address,
             prefix,
-            gateway,
-            attributes: unmodeled_attributes(&dict, &["address", "prefix", "gateway"])?,
+            attributes: unmodeled_attributes(&dict, &["address", "prefix"])?,
         })
     }
 
@@ -608,11 +594,6 @@ impl Ipv6AddressData {
         let mut dict = HashMap::new();
         insert_value!(dict, "address", self.address.to_string());
         insert_value!(dict, "prefix", self.prefix);
-        insert_opt!(
-            dict,
-            "gateway",
-            self.gateway.map(|gateway| gateway.to_string())
-        );
         with_attributes(dict, &self.attributes)
     }
 }

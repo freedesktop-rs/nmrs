@@ -442,8 +442,6 @@ pub struct Ipv4AddressData {
     pub address: Ipv4Addr,
     /// The address prefix length in bits.
     pub prefix: u32,
-    /// The `gateway` value in a `ipv4.address-data` entry.
-    pub gateway: Option<Ipv4Addr>,
     /// Attributes with no field of their own, such as `label`.
     attributes: HashMap<String, OwnedValue>,
 }
@@ -455,7 +453,6 @@ impl Ipv4AddressData {
         Self {
             address,
             prefix,
-            gateway: None,
             attributes: HashMap::new(),
         }
     }
@@ -478,21 +475,10 @@ impl Ipv4AddressData {
             ));
         }
 
-        let mut gateway = None;
-        if let Some(gateway_s) = dict.get::<_, String>(&"gateway")? {
-            gateway = Some(Ipv4Addr::from_str(&gateway_s).map_err(|e| {
-                SettingsError::FromStrError(
-                    format!("ipv4 address gateway {gateway_s}: {e}"),
-                    "Ipv4Addr",
-                )
-            })?);
-        }
-
         Ok(Ipv4AddressData {
             address,
             prefix,
-            gateway,
-            attributes: unmodeled_attributes(&dict, &["address", "prefix", "gateway"])?,
+            attributes: unmodeled_attributes(&dict, &["address", "prefix"])?,
         })
     }
 
@@ -500,11 +486,6 @@ impl Ipv4AddressData {
         let mut dict = HashMap::new();
         insert_value!(dict, "address", self.address.to_string());
         insert_value!(dict, "prefix", self.prefix);
-        insert_opt!(
-            dict,
-            "gateway",
-            self.gateway.map(|gateway| gateway.to_string())
-        );
         with_attributes(dict, &self.attributes)
     }
 }
