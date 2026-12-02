@@ -88,6 +88,19 @@ pub(crate) fn parse_common_profile(
     })
 }
 
+/// Fails when a profile is not of the connection type a settings type loads.
+pub(crate) fn expect_connection_type(
+    connection: &ConnectionSection,
+    expected: &'static str,
+) -> Result<(), SettingsError> {
+    let found = connection.connection_type.to_string();
+    if found == expected {
+        Ok(())
+    } else {
+        Err(SettingsError::WrongConnectionType { expected, found })
+    }
+}
+
 pub(crate) fn serialize_common_profile(
     connection: &ConnectionSection,
     proxy: Option<&ProxySection>,
@@ -193,6 +206,9 @@ pub(crate) fn with_attributes(
 /// Defines the profile type for one connection type: the shared `connection`,
 /// `proxy`, `ipv4` and `ipv6` sections, the section the type is named after,
 /// and any optional sections that can accompany it.
+///
+/// NetworkManager names a profile's `connection.type` after that section, so
+/// its name is also the type the profile has to have.
 macro_rules! define_typed_profile {
     (
         $(#[$meta:meta])*
@@ -241,6 +257,10 @@ macro_rules! define_typed_profile {
                 >,
             ) -> crate::Result<Self> {
                 let common = $crate::api::settings::profile::parse_common_profile(&value)?;
+                $crate::api::settings::profile::expect_connection_type(
+                    &common.connection,
+                    $section_name,
+                )?;
                 let $field = <$section_type>::try_from(value.get($section_name).ok_or(
                     crate::api::settings::error::SettingsError::MissingField($section_name),
                 )?)?;
@@ -317,6 +337,8 @@ macro_rules! define_typed_profile {
         }
 
         impl $crate::api::settings::TypedSettings for $name {
+            const CONNECTION_TYPE: &'static str = $section_name;
+
             fn from_raw_dict(
                 settings: std::collections::HashMap<
                     String,

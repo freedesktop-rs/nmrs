@@ -29,6 +29,13 @@ pub(crate) enum SettingsError {
     /// A `zvariant` downcast / conversion error.
     #[error("variant error: {0}")]
     Variant(#[from] zvariant::Error),
+    /// The profile is of another connection type than the settings type
+    /// loading it.
+    #[error("profile has connection type '{found}', expected '{expected}'")]
+    WrongConnectionType {
+        expected: &'static str,
+        found: String,
+    },
 }
 
 impl From<SettingsError> for ConnectionError {
@@ -51,6 +58,12 @@ impl From<SettingsError> for ConnectionError {
                 reason: e.to_string(),
             },
             SettingsError::Variant(e) => ConnectionError::Dbus(zbus::Error::Variant(e)),
+            SettingsError::WrongConnectionType { expected, found } => {
+                ConnectionError::SettingsParse {
+                    field: "connection.type",
+                    reason: format!("expected '{expected}', found '{found}'"),
+                }
+            }
         }
     }
 }

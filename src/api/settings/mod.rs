@@ -104,11 +104,15 @@ pub use ethernet::{EthernetSection, EthernetSettings};
 /// sections you do not touch are preserved by NetworkManager when the patch is
 /// applied.
 pub trait TypedSettings: Sized {
+    /// The `connection.type` of the profiles this type loads, such as
+    /// `802-11-wireless`.
+    const CONNECTION_TYPE: &'static str;
+
     /// Parse a raw `GetSettings` dictionary into this typed representation.
     ///
-    /// Returns [`SettingsParse`](crate::ConnectionError::SettingsParse) when a
-    /// required section or key is missing, or a stored value does not match the
-    /// expected type.
+    /// Returns [`SettingsParse`](crate::ConnectionError::SettingsParse) when
+    /// the profile is of another connection type, a required section or key
+    /// is missing, or a stored value does not match the expected type.
     fn from_raw_dict(settings: HashMap<String, HashMap<String, OwnedValue>>)
     -> crate::Result<Self>;
 
