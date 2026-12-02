@@ -7,6 +7,7 @@ use crate::ConnectionError;
 use crate::api::models::redact_option;
 
 /// Editable NetworkManager GSM settings.
+#[non_exhaustive]
 #[derive(Clone)]
 pub struct GsmSection {
     /// The NetworkManager `gsm.apn` property.
@@ -61,6 +62,41 @@ pub struct GsmSection {
     pub pin_flags: u32,
     /// The NetworkManager `gsm.initial-eps-bearer-password-flags` property.
     pub initial_eps_bearer_password_flags: u32,
+}
+
+impl Default for GsmSection {
+    /// Every key at NetworkManager's default. `initial-eps-bearer-noauth` is
+    /// the one that defaults to `true`.
+    fn default() -> Self {
+        Self {
+            apn: None,
+            device_id: None,
+            device_uid: None,
+            network_id: None,
+            number: None,
+            username: None,
+            password: None,
+            pin: None,
+            sim_id: None,
+            sim_operator_id: None,
+            initial_eps_bearer_apn: None,
+            initial_eps_bearer_password: None,
+            initial_eps_bearer_username: None,
+            auto_config: false,
+            home_only: false,
+            initial_eps_bearer_configure: false,
+            initial_eps_bearer_noauth: true,
+            initial_eps_bearer_refuse_chap: false,
+            initial_eps_bearer_refuse_eap: false,
+            initial_eps_bearer_refuse_mschap: false,
+            initial_eps_bearer_refuse_mschapv2: false,
+            initial_eps_bearer_refuse_pap: false,
+            mtu: 0,
+            password_flags: 0,
+            pin_flags: 0,
+            initial_eps_bearer_password_flags: 0,
+        }
+    }
 }
 
 impl fmt::Debug for GsmSection {
@@ -123,7 +159,8 @@ impl fmt::Debug for GsmSection {
     }
 }
 /// Editable NetworkManager CDMA settings.
-#[derive(Clone)]
+#[non_exhaustive]
+#[derive(Clone, Default)]
 pub struct CdmaSection {
     /// The NetworkManager `cdma.number` property.
     pub number: Option<String>,
@@ -315,5 +352,25 @@ define_typed_profile! {
     CdmaSettings {
         /// The `cdma` section.
         cdma: CdmaSection = "cdma",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_what_empty_sections_parse_to() {
+        let gsm = GsmSection::try_from(&HashMap::new()).expect("empty gsm section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(GsmSection::default()),
+            HashMap::<&str, Value<'_>>::from(gsm)
+        );
+
+        let cdma = CdmaSection::try_from(&HashMap::new()).expect("empty cdma section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(CdmaSection::default()),
+            HashMap::<&str, Value<'_>>::from(cdma)
+        );
     }
 }
