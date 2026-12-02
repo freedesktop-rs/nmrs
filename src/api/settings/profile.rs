@@ -65,7 +65,7 @@ impl fmt::Debug for Loaded {
     }
 }
 
-#[derive(Debug, Clone)]
+/// The sections every profile type shares.
 pub(crate) struct CommonProfileParts {
     pub connection: ConnectionSection,
     pub proxy: Option<ProxySection>,
@@ -89,22 +89,22 @@ pub(crate) fn parse_common_profile(
 }
 
 pub(crate) fn serialize_common_profile(
-    parts: &CommonProfileParts,
+    connection: &ConnectionSection,
+    proxy: Option<&ProxySection>,
+    ipv4: Option<&IpV4Section>,
+    ipv6: Option<&IpV6Section>,
     output: &mut HashMap<String, HashMap<String, OwnedValue>>,
 ) -> crate::Result<()> {
-    output.insert(
-        "connection".into(),
-        section_to_owned(parts.connection.clone())?,
-    );
-    if let Some(ipv4) = &parts.ipv4 {
+    output.insert("connection".into(), section_to_owned(connection.clone())?);
+    if let Some(ipv4) = ipv4 {
         ipv4.validate()?;
         output.insert("ipv4".into(), section_to_owned(ipv4.clone())?);
     }
-    if let Some(ipv6) = &parts.ipv6 {
+    if let Some(ipv6) = ipv6 {
         ipv6.validate()?;
         output.insert("ipv6".into(), section_to_owned(ipv6.clone())?);
     }
-    if let Some(proxy) = &parts.proxy {
+    if let Some(proxy) = proxy {
         output.insert("proxy".into(), section_to_owned(proxy.clone())?);
     }
     Ok(())
@@ -278,12 +278,10 @@ macro_rules! define_typed_profile {
             > {
                 let mut result = std::collections::HashMap::new();
                 $crate::api::settings::profile::serialize_common_profile(
-                    &$crate::api::settings::profile::CommonProfileParts {
-                        connection: self.connection.clone(),
-                        proxy: self.proxy.clone(),
-                        ipv4: self.ipv4.clone(),
-                        ipv6: self.ipv6.clone(),
-                    },
+                    &self.connection,
+                    self.proxy.as_ref(),
+                    self.ipv4.as_ref(),
+                    self.ipv6.as_ref(),
                     &mut result,
                 )?;
                 result.insert(
