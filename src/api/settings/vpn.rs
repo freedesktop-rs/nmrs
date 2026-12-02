@@ -146,6 +146,9 @@ impl From<VpnSection> for HashMap<&'static str, Value<'static>> {
 
 define_typed_profile! {
     /// Typed editable representation of a saved VPN connection profile.
+    ///
+    /// OpenVPN uses the standard VPN section with plugin-specific string data;
+    /// [`openvpn_options`](Self::openvpn_options) decodes it.
     VpnSettings {
         /// VPN settings.
         vpn: VpnSection = "vpn",
@@ -161,9 +164,6 @@ impl VpnSettings {
             .then(|| OpenVpnOptions::from_data(&self.vpn.data))
     }
 }
-
-/// OpenVPN uses the standard VPN section with plugin-specific string data.
-pub type OpenVpnSettings = VpnSettings;
 
 #[cfg(test)]
 mod tests {
