@@ -1154,6 +1154,19 @@ fn debug_output_redacts_vpn_secrets() {
     assert_debug_redacts(&vpn, &["vpn-password"]);
 }
 
+#[test]
+fn debug_output_redacts_mobile_broadband_secrets() {
+    let mut gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm loads");
+    gsm.gsm.password = Some("gsm-password".into());
+    gsm.gsm.pin = Some("4321".into());
+    gsm.gsm.initial_eps_bearer_password = Some("bearer-password".into());
+    assert_debug_redacts(&gsm, &["gsm-password", "4321", "bearer-password"]);
+
+    let mut cdma = CdmaSettings::from_raw_dict(fixtures::cdma()).expect("cdma loads");
+    cdma.cdma.password = Some("cdma-password".into());
+    assert_debug_redacts(&cdma, &["cdma-password"]);
+}
+
 // Patches.
 fn assert_saves_unchanged<T: TypedSettings>(
     what: &str,

@@ -1,9 +1,13 @@
-use crate::ConnectionError;
 use std::collections::HashMap;
+use std::fmt;
+
 use zbus::zvariant::{OwnedValue, Value};
 
+use crate::ConnectionError;
+use crate::api::models::redact_option;
+
 /// Editable NetworkManager GSM settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct GsmSection {
     /// The NetworkManager `gsm.apn` property.
     pub apn: Option<String>,
@@ -58,8 +62,68 @@ pub struct GsmSection {
     /// The NetworkManager `gsm.initial-eps-bearer-password-flags` property.
     pub initial_eps_bearer_password_flags: u32,
 }
+
+impl fmt::Debug for GsmSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GsmSection")
+            .field("apn", &self.apn)
+            .field("device_id", &self.device_id)
+            .field("device_uid", &self.device_uid)
+            .field("network_id", &self.network_id)
+            .field("number", &self.number)
+            .field("username", &self.username)
+            .field("password", &redact_option(&self.password))
+            .field("pin", &redact_option(&self.pin))
+            .field("sim_id", &self.sim_id)
+            .field("sim_operator_id", &self.sim_operator_id)
+            .field("initial_eps_bearer_apn", &self.initial_eps_bearer_apn)
+            .field(
+                "initial_eps_bearer_password",
+                &redact_option(&self.initial_eps_bearer_password),
+            )
+            .field(
+                "initial_eps_bearer_username",
+                &self.initial_eps_bearer_username,
+            )
+            .field("auto_config", &self.auto_config)
+            .field("home_only", &self.home_only)
+            .field(
+                "initial_eps_bearer_configure",
+                &self.initial_eps_bearer_configure,
+            )
+            .field("initial_eps_bearer_noauth", &self.initial_eps_bearer_noauth)
+            .field(
+                "initial_eps_bearer_refuse_chap",
+                &self.initial_eps_bearer_refuse_chap,
+            )
+            .field(
+                "initial_eps_bearer_refuse_eap",
+                &self.initial_eps_bearer_refuse_eap,
+            )
+            .field(
+                "initial_eps_bearer_refuse_mschap",
+                &self.initial_eps_bearer_refuse_mschap,
+            )
+            .field(
+                "initial_eps_bearer_refuse_mschapv2",
+                &self.initial_eps_bearer_refuse_mschapv2,
+            )
+            .field(
+                "initial_eps_bearer_refuse_pap",
+                &self.initial_eps_bearer_refuse_pap,
+            )
+            .field("mtu", &self.mtu)
+            .field("password_flags", &self.password_flags)
+            .field("pin_flags", &self.pin_flags)
+            .field(
+                "initial_eps_bearer_password_flags",
+                &self.initial_eps_bearer_password_flags,
+            )
+            .finish()
+    }
+}
 /// Editable NetworkManager CDMA settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CdmaSection {
     /// The NetworkManager `cdma.number` property.
     pub number: Option<String>,
@@ -71,6 +135,18 @@ pub struct CdmaSection {
     pub mtu: u32,
     /// The NetworkManager `cdma.password-flags` property.
     pub password_flags: u32,
+}
+
+impl fmt::Debug for CdmaSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CdmaSection")
+            .field("number", &self.number)
+            .field("username", &self.username)
+            .field("password", &redact_option(&self.password))
+            .field("mtu", &self.mtu)
+            .field("password_flags", &self.password_flags)
+            .finish()
+    }
 }
 
 macro_rules! opt {
