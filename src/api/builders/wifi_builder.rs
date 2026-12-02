@@ -424,7 +424,7 @@ impl WifiConnectionBuilder {
         self
     }
 
-    delegate_connection_settings!();
+    delegate_connection_setters!();
 
     /// Configures IPv4 to use DHCP.
     #[must_use]

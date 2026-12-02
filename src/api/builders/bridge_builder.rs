@@ -111,7 +111,7 @@ impl BridgeBuilder {
         self
     }
 
-    delegate_connection_settings!(uuid;
+    delegate_connection_setters!(uuid;
         ///
         /// NetworkManager activates an autoconnect bridge as soon as it is saved.
     );
@@ -220,7 +220,7 @@ impl BridgePortBuilder {
         self
     }
 
-    delegate_connection_settings!(uuid;
+    delegate_connection_setters!(uuid;
         ///
         /// An autoconnect port can claim its interface whenever that interface
         /// is idle, including at boot.
