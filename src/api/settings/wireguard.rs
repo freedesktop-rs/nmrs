@@ -10,6 +10,7 @@ use crate::api::settings::error::SettingsError;
 use super::common::BoolWithDefault;
 
 /// One peer in a NetworkManager WireGuard profile.
+#[non_exhaustive]
 #[derive(Clone, PartialEq, Eq)]
 pub struct WireGuardPeer {
     /// The `public-key` value in a `wireguard.peers` entry.
@@ -42,6 +43,20 @@ impl fmt::Debug for WireGuardPeer {
 }
 
 impl WireGuardPeer {
+    /// A peer known by `public_key`, with no endpoint, allowed addresses or
+    /// preshared key yet.
+    #[must_use]
+    pub fn new(public_key: impl Into<String>) -> Self {
+        Self {
+            public_key: public_key.into(),
+            endpoint: None,
+            allowed_ips: Vec::new(),
+            persistent_keepalive: None,
+            preshared_key: None,
+            preshared_key_flags: None,
+        }
+    }
+
     fn from_dict(dict: &Dict<'_, '_>) -> Result<Self, SettingsError> {
         let public_key = dict
             .get::<_, String>(&"public-key")?
@@ -82,6 +97,7 @@ impl From<WireGuardPeer> for HashMap<&'static str, Value<'static>> {
 }
 
 /// Typed NetworkManager `wireguard` settings.
+#[non_exhaustive]
 #[derive(Clone)]
 pub struct WireGuardSection {
     /// The NetworkManager `wireguard.listen-port` property.
@@ -102,6 +118,24 @@ pub struct WireGuardSection {
     pub private_key_flags: u32,
     /// The NetworkManager `wireguard.peers` property.
     pub peers: Vec<WireGuardPeer>,
+}
+
+impl Default for WireGuardSection {
+    /// Every key at NetworkManager's default. `peer-routes` is the one that
+    /// defaults to `true`.
+    fn default() -> Self {
+        Self {
+            listen_port: 0,
+            mtu: 0,
+            fwmark: 0,
+            peer_routes: true,
+            ip4_auto_default_route: BoolWithDefault::Default,
+            ip6_auto_default_route: BoolWithDefault::Default,
+            private_key: None,
+            private_key_flags: 0,
+            peers: Vec::new(),
+        }
+    }
 }
 
 impl fmt::Debug for WireGuardSection {
@@ -190,5 +224,32 @@ define_typed_profile! {
     WireGuardSettings {
         /// WireGuard settings.
         wireguard: WireGuardSection = "wireguard",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_is_what_an_empty_section_parses_to() {
+        let parsed = WireGuardSection::try_from(&HashMap::new()).expect("empty section parses");
+        assert_eq!(
+            HashMap::<&str, Value<'_>>::from(WireGuardSection::default()),
+            HashMap::<&str, Value<'_>>::from(parsed)
+        );
+    }
+
+    #[test]
+    fn a_new_peer_is_what_a_peer_with_only_a_public_key_parses_to() {
+        let key = "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=";
+        let stored = Value::from(HashMap::from([("public-key", Value::from(key))]));
+        let Value::Dict(dict) = stored else {
+            panic!("a map converts to a dict");
+        };
+        assert_eq!(
+            WireGuardPeer::from_dict(&dict).expect("peer parses"),
+            WireGuardPeer::new(key)
+        );
     }
 }
