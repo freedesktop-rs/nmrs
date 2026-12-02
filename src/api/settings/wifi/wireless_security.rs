@@ -47,11 +47,6 @@ int_enum!(WepKeyType: u32 {
     Passphrase = 2
 } default NotSpecified);
 
-int_enum!(WpsMethod: u32 {
-    Default = 0,
-    Disabled = 1
-} default Default);
-
 /// Editable Wi-Fi security settings.
 #[derive(Debug, Clone)]
 pub struct WirelessSecuritySection {
@@ -93,8 +88,10 @@ pub struct WirelessSecuritySection {
     pub wep_key_flags: u32,
     /// The NetworkManager `802-11-wireless-security.wep-tx-keyidx` property.
     pub wep_tx_keyidx: u32,
-    /// The NetworkManager `802-11-wireless-security.wps-method` property.
-    pub wps_method: WpsMethod,
+    /// The NetworkManager `802-11-wireless-security.wps-method` property, a
+    /// set of flags: `0x1` disabled, `0x2` any method, `0x4` push button,
+    /// `0x8` PIN. `0` leaves the choice to NetworkManager.
+    pub wps_method: u32,
 }
 
 impl From<WirelessSecuritySection> for HashMap<&str, Value<'_>> {
@@ -157,7 +154,7 @@ impl From<WirelessSecuritySection> for HashMap<&str, Value<'_>> {
         insert_opt!(wifi_security, "wep-key3", value.wep_key3);
         insert_value!(wifi_security, "wep-key-flags", value.wep_key_flags);
         insert_value!(wifi_security, "wep-tx-keyidx", value.wep_tx_keyidx);
-        insert_value!(wifi_security, "wps-method", u32::from(value.wps_method));
+        insert_value!(wifi_security, "wps-method", value.wps_method);
         wifi_security
     }
 }
@@ -195,7 +192,7 @@ impl TryFrom<&HashMap<String, OwnedValue>> for WirelessSecuritySection {
             wep_key3: extract_optional_field!(value, "wep-key3", String)?,
             wep_key_flags: extract_field!(value, "wep-key-flags", u32).unwrap_or(0),
             wep_tx_keyidx: extract_field!(value, "wep-tx-keyidx", u32).unwrap_or(0),
-            wps_method: WpsMethod::from(extract_field!(value, "wps-method", u32).unwrap_or(0)),
+            wps_method: extract_field!(value, "wps-method", u32).unwrap_or(0),
         })
     }
 }

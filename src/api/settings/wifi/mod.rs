@@ -8,7 +8,7 @@ pub use wireless::{
 };
 pub use wireless_security::{
     FilsMode, GroupCipher, PairwiseCipher, PmfMode, WepKeyType, WirelessAuthAlg, WirelessProtocol,
-    WirelessSecurityKeyMgmt, WirelessSecuritySection, WpsMethod,
+    WirelessSecurityKeyMgmt, WirelessSecuritySection,
 };
 
 define_typed_profile! {

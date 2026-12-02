@@ -797,6 +797,21 @@ fn ethernet_mac_addresses_are_raw_bytes() {
 }
 
 #[test]
+fn wps_method_keeps_combined_flags() {
+    let mut raw = fixtures::wifi_psk();
+    raw.get_mut("802-11-wireless-security")
+        .unwrap()
+        .insert("wps-method".into(), u32_val(0x2 | 0x4));
+
+    let wifi = WiFiSettings::from_raw_dict(raw).expect("wifi loads");
+    assert_eq!(wifi.wifi_security.as_ref().unwrap().wps_method, 6);
+    assert_eq!(
+        wifi.to_owned_dict().unwrap()["802-11-wireless-security"]["wps-method"],
+        u32_val(6)
+    );
+}
+
+#[test]
 fn a_wifi_profile_without_a_mode_loads() {
     let mut raw = fixtures::wifi_psk();
     raw.get_mut("802-11-wireless").unwrap().remove("mode");
