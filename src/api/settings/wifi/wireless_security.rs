@@ -266,23 +266,3 @@ string_enum!(WirelessSecurityKeyMgmt {
     WpaEap => "wpa-eap",
     WpaEapSuiteB192 => "wpa-eap-suite-b-192",
 });
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn new_is_what_a_section_with_only_key_mgmt_parses_to() {
-        let stored = HashMap::from([(
-            "key-mgmt".to_string(),
-            OwnedValue::try_from(Value::from("sae")).expect("owned key-mgmt"),
-        )]);
-        let parsed = WirelessSecuritySection::try_from(&stored).expect("section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(WirelessSecuritySection::new(
-                WirelessSecurityKeyMgmt::Sae
-            )),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-}

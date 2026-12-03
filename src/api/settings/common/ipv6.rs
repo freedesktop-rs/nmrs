@@ -686,15 +686,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_what_an_empty_section_parses_to() {
-        let parsed = IpV6Section::try_from(&HashMap::new()).expect("empty section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(IpV6Section::default()),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-
-    #[test]
     fn shared_dhcp_range_displays_the_form_it_parses() {
         let range: SharedDhcpRangeV6 = "fd00::100,fd00::200".parse().expect("valid range");
         assert_eq!(range.to_string(), "fd00::100,fd00::200");

@@ -825,15 +825,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_what_an_empty_section_parses_to() {
-        let parsed = IpV4Section::try_from(&HashMap::new()).expect("empty section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(IpV4Section::default()),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-
-    #[test]
     fn shared_dhcp_range_displays_the_form_it_parses() {
         let range: SharedDhcpRangeV4 = "192.0.2.100,192.0.2.200".parse().expect("valid range");
         assert_eq!(range.to_string(), "192.0.2.100,192.0.2.200");

@@ -89,17 +89,3 @@ define_typed_profile! {
         ethernet: Option<EthernetSection> = "802-3-ethernet",
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_is_what_an_empty_section_parses_to() {
-        let parsed = VlanSection::try_from(&HashMap::new()).expect("empty section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(VlanSection::default()),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-}

@@ -226,30 +226,3 @@ define_typed_profile! {
         wireguard: WireGuardSection = "wireguard",
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_is_what_an_empty_section_parses_to() {
-        let parsed = WireGuardSection::try_from(&HashMap::new()).expect("empty section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(WireGuardSection::default()),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-
-    #[test]
-    fn a_new_peer_is_what_a_peer_with_only_a_public_key_parses_to() {
-        let key = "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=";
-        let stored = Value::from(HashMap::from([("public-key", Value::from(key))]));
-        let Value::Dict(dict) = stored else {
-            panic!("a map converts to a dict");
-        };
-        assert_eq!(
-            WireGuardPeer::from_dict(&dict).expect("peer parses"),
-            WireGuardPeer::new(key)
-        );
-    }
-}

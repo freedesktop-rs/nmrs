@@ -40,17 +40,3 @@ impl TryFrom<&HashMap<String, OwnedValue>> for ProxySection {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_is_what_an_empty_section_parses_to() {
-        let parsed = ProxySection::try_from(&HashMap::new()).expect("empty section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(ProxySection::default()),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-}

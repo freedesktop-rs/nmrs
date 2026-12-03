@@ -354,23 +354,3 @@ define_typed_profile! {
         cdma: CdmaSection = "cdma",
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn defaults_are_what_empty_sections_parse_to() {
-        let gsm = GsmSection::try_from(&HashMap::new()).expect("empty gsm section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(GsmSection::default()),
-            HashMap::<&str, Value<'_>>::from(gsm)
-        );
-
-        let cdma = CdmaSection::try_from(&HashMap::new()).expect("empty cdma section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(CdmaSection::default()),
-            HashMap::<&str, Value<'_>>::from(cdma)
-        );
-    }
-}

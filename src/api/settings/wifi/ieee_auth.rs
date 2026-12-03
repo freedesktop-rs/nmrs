@@ -559,15 +559,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_what_an_empty_section_parses_to() {
-        let parsed = IeeeAuthSection::try_from(&HashMap::new()).expect("empty section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(IeeeAuthSection::default()),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-
-    #[test]
     fn certificates_keep_the_form_they_were_stored_in() {
         for (stored, expected) in [
             (

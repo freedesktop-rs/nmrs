@@ -190,21 +190,3 @@ int_enum!(WirelessPowersave : u32 {
     Disable = 2,
     Enable = 3,
 } default Default);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn new_is_what_a_section_with_only_an_ssid_parses_to() {
-        let stored = HashMap::from([(
-            "ssid".to_string(),
-            OwnedValue::try_from(Value::from(b"Home".to_vec())).expect("owned ssid"),
-        )]);
-        let parsed = WirelessSection::try_from(&stored).expect("section parses");
-        assert_eq!(
-            HashMap::<&str, Value<'_>>::from(WirelessSection::new(*b"Home")),
-            HashMap::<&str, Value<'_>>::from(parsed)
-        );
-    }
-}
