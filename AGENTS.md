@@ -18,6 +18,7 @@ src/
     wifi_scope.rs       — per-interface Wi-Fi handle (NetworkManager::wifi_device_by_interface)
     models/             — public types, enums, ConnectionError, traits
     builders/           — connection settings constructors (wifi, vpn, wireguard, openvpn, bluetooth, vlan)
+    settings/           — typed, editable sections of a saved profile (nmrs::settings)
   agent/                — secret agent: D-Bus object server, request routing, timeouts
   core/                 — orchestration of D-Bus calls (connect, scan, state waiting, settings patching, .ovpn parser)
   dbus/                 — zbus proxy definitions; one file per NM interface
@@ -116,6 +117,22 @@ code that encodes them.
   `SettingsPatch` delta, then `Update` (or `UpdateUnsaved` when the
   profile's `Unsaved` property is true). A merge can only add or replace
   keys; removing one needs a dedicated code path (#593).
+- **The daemon reads a deprecated key over its replacement.** `GetSettings`
+  returns `addresses`, `routes` and `dns` next to `address-data`,
+  `route-data` and `dns-data`, and `cloned-mac-address` next to
+  `assigned-mac-address`. When an update carries both, the daemon uses the
+  deprecated one, and the legacy `addresses` overrides `gateway` too. A
+  patch that sets the current key has to drop the deprecated one, which
+  `legacy_key_for` in `core/saved_connection.rs` does.
+- **`mac-address-denylist` only works next to `mac-address-blacklist`.** The
+  daemon returns the list under the old name alone and ignores the new name
+  in an update that does not carry the old one as well. The typed Ethernet
+  and Wi-Fi sections therefore read and write `mac-address-blacklist`.
+- **`Update` rejects keys the daemon does not know, and `GetSettings` omits
+  keys at their default.** Writing back every key a typed profile models
+  would fail on an older NetworkManager and would pin defaults into the
+  profile. `settings::*::to_patch` therefore sends only what changed since
+  the profile was loaded.
 - **SSIDs are `ay`, not strings.** `AccessPoint::ssid_bytes` is
   authoritative; the `String` form is lossy display only.
 - **`RequestScan` is fire-and-forget.** Results arrive through

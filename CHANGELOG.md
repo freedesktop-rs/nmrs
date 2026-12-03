@@ -9,6 +9,20 @@ All notable changes to the `nmrs` crate will be documented in this file.
   `BondMode`. ([#636](https://github.com/freedesktop-rs/nmrs/pull/636))
 - `DeviceType::Bond` and `Device::is_bond()`.
   ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+- `nmrs::settings`: typed, editable sections for saved profiles, ported from
+  the `energija` crate. `WiFiSettings`, `EthernetSettings`, `VlanSettings`,
+  `BridgeSettings`, `BondSettings`, `BluetoothSettings`, `GsmSettings`,
+  `CdmaSettings`, `VpnSettings`, and `WireGuardSettings` load from the
+  dictionary `get_saved_connection_raw` returns. `to_patch` builds a
+  `SettingsPatch` for `update_saved_connection` that carries only the keys
+  changed since the load and removes the ones that were cleared.
+  ([#601](https://github.com/freedesktop-rs/nmrs/pull/601))
+- `IpMethod` implements `Display`, and `IpAddress`, `IpMethod`, `IpRoute`, and
+  `IpSettings` are re-exported at the crate root.
+  ([#601](https://github.com/freedesktop-rs/nmrs/pull/601))
+- `ConnectionError::SettingsParse`, for a saved-profile key that is missing or
+  has an unexpected type.
+  ([#601](https://github.com/freedesktop-rs/nmrs/pull/601))
 
 ### Changed
 
@@ -22,6 +36,13 @@ All notable changes to the `nmrs` crate will be documented in this file.
   ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
 - `NetworkManager::network_events` no longer keeps a signal stream, proxy and match rule alive for every access point and device NetworkManager has removed, which grew memory without bound in long-running consumers.
   ([#635](https://github.com/freedesktop-rs/nmrs/pull/635))
+- A `SettingsPatch` that set `address-data`, `gateway`, `route-data`, or
+  `dns-data` through `raw_overlay` was ignored. NetworkManager returns the
+  legacy `addresses`, `routes`, and `dns` keys next to them and reads the
+  legacy key when an update carries both. `update_saved_connection` now drops
+  the legacy key when a patch sets or removes its replacement, and drops
+  `cloned-mac-address` when a patch sets `assigned-mac-address`.
+  ([#601](https://github.com/freedesktop-rs/nmrs/pull/601))
 
 ## [3.5.13] - 2026-11-18
 ### Added
