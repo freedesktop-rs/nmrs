@@ -236,6 +236,9 @@ impl WireGuardBuilder {
 
     /// Sets DNS servers for the VPN connection.
     ///
+    /// A server is applied only when the interface has an address of the
+    /// same IP family.
+    ///
     /// # Example
     ///
     /// ```rust
@@ -415,15 +418,17 @@ impl WireGuardBuilder {
 
         // A family with no address stays off, as it did when the builder
         // held a single address.
-        self.inner = if ipv4_addresses.is_empty() {
-            self.inner.ipv4_disabled()
-        } else {
+        let has_ipv4_address = !ipv4_addresses.is_empty();
+        let has_ipv6_address = !ipv6_addresses.is_empty();
+        self.inner = if has_ipv4_address {
             self.inner.ipv4_manual(ipv4_addresses)
-        };
-        self.inner = if ipv6_addresses.is_empty() {
-            self.inner.ipv6_ignore()
         } else {
+            self.inner.ipv4_disabled()
+        };
+        self.inner = if has_ipv6_address {
             self.inner.ipv6_manual(ipv6_addresses)
+        } else {
+            self.inner.ipv6_ignore()
         };
 
         if let Some(dns) = self.dns {
@@ -440,10 +445,10 @@ impl WireGuardBuilder {
                     }
                 }
             }
-            if !ipv4_dns.is_empty() {
+            if has_ipv4_address && !ipv4_dns.is_empty() {
                 self.inner = self.inner.ipv4_dns(ipv4_dns);
             }
-            if !ipv6_dns.is_empty() {
+            if has_ipv6_address && !ipv6_dns.is_empty() {
                 self.inner = self.inner.ipv6_dns(ipv6_dns);
             }
         }
@@ -750,6 +755,7 @@ mod tests {
         let settings = WireGuardBuilder::new("TestVPN")
             .private_key(PRIVATE_KEY)
             .address("10.0.0.2/24")
+            .add_address("fd00::2/128")
             .add_peer(create_test_peer())
             .dns(vec!["10.2.0.1".into(), "2001:4860:4860::8888".into()])
             .build()
@@ -772,6 +778,25 @@ mod tests {
             .to_vec();
         assert_eq!(ipv6.get("dns"), Some(&Value::from(vec![expected_v6])));
         assert_eq!(ipv6["dns"].value_signature().to_string(), "aay");
+    }
+
+    #[test]
+    fn ipv6_only_profile_drops_ipv4_dns() {
+        let settings = WireGuardBuilder::new("TestVPN")
+            .private_key(PRIVATE_KEY)
+            .address("fd00::2/128")
+            .add_peer(create_test_peer())
+            .dns(vec!["10.2.0.1".into(), "2001:4860:4860::8888".into()])
+            .build()
+            .expect("valid IPv6-only profile");
+
+        // DNS must be absent from the disabled IPv4 section.
+        assert_eq!(
+            settings["ipv4"].get("method"),
+            Some(&Value::from("disabled"))
+        );
+        assert!(!settings["ipv4"].contains_key("dns"));
+        assert!(settings["ipv6"].contains_key("dns"));
     }
 
     #[test]
@@ -1012,7 +1037,8 @@ mod tests {
     #[test]
     fn from_conf_str_builds_the_profile_the_file_describes() {
         let content = conf(&format!(
-            "PrivateKey = {PRIVATE_KEY}\nAddress = 10.0.0.2/24\nDNS = 10.2.0.1\nMTU = 1380"
+            "PrivateKey = {PRIVATE_KEY}\nAddress = 10.0.0.2/24\n\
+             DNS = 10.2.0.1, 2a07:b944::2:1\nMTU = 1380"
         ));
 
         let settings = WireGuardBuilder::from_conf_str(&content, "home")
@@ -1049,6 +1075,9 @@ mod tests {
             Some(&address_data("10.0.0.2", 24))
         );
         assert_eq!(ipv4_dns(&settings), [Ipv4Addr::new(10, 2, 0, 1)]);
+        // NetworkManager rejects IPv6 DNS when the method is `ignore`.
+        assert_eq!(settings["ipv6"].get("method"), Some(&Value::from("ignore")));
+        assert!(!settings["ipv6"].contains_key("dns"));
     }
 
     /// A provider's full-tunnel file lists an address per family and routes
