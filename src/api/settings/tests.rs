@@ -1066,6 +1066,22 @@ fn parse_failures_surface_as_settings_parse_errors() {
 }
 
 #[test]
+fn loading_a_profile_as_another_type_names_both_types() {
+    match EthernetSettings::from_raw_dict(fixtures::wifi_psk()) {
+        Err(ConnectionError::SettingsParse { field, reason }) => {
+            assert_eq!(field, "connection.type");
+            assert!(reason.contains("802-3-ethernet"), "{reason}");
+            assert!(reason.contains("802-11-wireless"), "{reason}");
+        }
+        other => panic!("expected SettingsParse, got {other:?}"),
+    }
+    assert_eq!(
+        <WiFiSettings as TypedSettings>::CONNECTION_TYPE,
+        "802-11-wireless"
+    );
+}
+
+#[test]
 fn missing_required_sections_are_rejected() {
     let mut dict = build_dict("wifi", Uuid::new_v4(), b"wifi", "auto", &[], &[]);
     dict.remove("connection");

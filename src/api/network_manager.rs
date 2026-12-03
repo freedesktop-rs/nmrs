@@ -15,6 +15,7 @@ use crate::api::models::{
     MonitorHandle, Network, NetworkInfo, NetworkSnapshot, RadioState, SavedConnection,
     SavedConnectionBrief, SettingsPatch, WifiDevice, WifiSecurity, WiredDevice,
 };
+use crate::api::settings::TypedSettings;
 use crate::api::wifi_scope::WifiScope;
 use crate::core::active_connection as active_connections;
 use crate::core::airplane;
@@ -1514,6 +1515,25 @@ impl NetworkManager {
         saved_profiles::get_saved_connection_raw(&self.conn, uuid).await
     }
 
+    /// Fetch and parse a saved profile into a typed [`crate::settings::TypedSettings`].
+    ///
+    /// This is the typed counterpart of [`Self::get_saved_connection_raw`]: it
+    /// downloads the raw `a{sa{sv}}` dictionary and parses it into the requested
+    /// type (for example [`crate::settings::WiFiSettings`]). To parse a profile you have
+    /// already loaded, prefer [`SavedConnection::parse_settings`], which reuses
+    /// the cached raw map and skips the extra D-Bus call.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConnectionError::SavedConnectionNotFound`] if the UUID is absent,
+    /// or [`ConnectionError::SettingsParse`] if the profile is of another
+    /// connection type than `T` loads or is missing a section the requested
+    /// type requires.
+    pub async fn settings<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
+        let raw = self.get_saved_connection_raw(uuid).await?;
+        T::from_raw_dict(raw)
+    }
+
     /// Deletes a saved profile by UUID (`Settings.Connection.Delete`).
     pub async fn delete_saved_connection(&self, uuid: &str) -> Result<()> {
         saved_profiles::delete_saved_connection(&self.conn, uuid).await
@@ -1790,6 +1810,7 @@ mod tests {
 
     use super::NetworkManager;
     use crate::WifiSecurity;
+    use crate::settings::{WiFiSettings, WireGuardSettings};
 
     /// The bound `tokio::spawn` puts on a future.
     fn spawnable<F: Future + Send + 'static>(_future: F) {}
@@ -1811,6 +1832,23 @@ mod tests {
             nm.connect(&name, None, WifiSecurity::Open).await?;
             nm.forget(&name).await?;
             nm.forget_vpn(&name).await?;
+            crate::Result::Ok(())
+        });
+    }
+
+    /// `settings` is generic over the profile type, and a caller that spawns
+    /// it usually keeps the profile across a later `.await` to save it back.
+    #[test]
+    fn typed_settings_can_be_spawned() {
+        spawnable(async {
+            let nm = NetworkManager::new().await?;
+            let uuid = String::from("uuid");
+
+            let wifi: WiFiSettings = nm.settings(&uuid).await?;
+            let wireguard: WireGuardSettings = nm.settings(&uuid).await?;
+            nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
+            nm.update_saved_connection(&uuid, wireguard.to_patch()?)
+                .await?;
             crate::Result::Ok(())
         });
     }

@@ -23,6 +23,12 @@ All notable changes to the `nmrs` crate will be documented in this file.
 - `ConnectionError::SettingsParse`, for a saved-profile key that is missing or
   has an unexpected type.
   ([#601](https://github.com/freedesktop-rs/nmrs/pull/601))
+- `NetworkManager::settings::<T>()` loads a saved profile by UUID as one of
+  the `nmrs::settings` types, and `SavedConnection::parse_settings::<T>()` does
+  the same for a profile that is already loaded. Both fail with
+  `ConnectionError::SettingsParse`, naming the two types, when the profile is of
+  another connection type than `T`.
+  ([#602](https://github.com/freedesktop-rs/nmrs/pull/602))
 
 ### Changed
 
