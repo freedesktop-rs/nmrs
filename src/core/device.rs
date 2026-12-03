@@ -449,13 +449,6 @@ async fn bond_device_for_path(
             source: e,
         })?;
     let state = device.state().await?.into();
-    let port_paths = device
-        .ports()
-        .await
-        .map_err(|e| ConnectionError::DbusOperation {
-            context: format!("failed to get Ports of bond {}", path.as_str()),
-            source: e,
-        })?;
 
     let bond = NMBondProxy::builder(conn)
         .path(path.clone())?
@@ -466,6 +459,14 @@ async fn bond_device_for_path(
         .await
         .map_err(|e| ConnectionError::DbusOperation {
             context: format!("failed to get Carrier of bond {}", path.as_str()),
+            source: e,
+        })?;
+
+    let port_paths = bond
+        .slaves()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("failed to get Slaves of bond {}", path.as_str()),
             source: e,
         })?;
 
@@ -490,7 +491,7 @@ async fn bond_device_for_path(
     }))
 }
 
-/// Reads the interface name of a bond's `Ports`.
+/// Reads the interface name of one of a bond's `Slaves`.
 async fn bond_port_interface_name(conn: &Connection, path: &OwnedObjectPath) -> Result<String> {
     let port = NMDeviceProxy::builder(conn)
         .path(path.clone())?
