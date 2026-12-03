@@ -487,6 +487,8 @@ setup_veth_network() {
         'managed=1' >"${networkmanager_config}"
 }
 
+# Runs after the wired tests: connect_wired() takes the first managed Ethernet
+# device, so the port must not exist while they run.
 setup_bond_port() {
     # A bond port profile is 802-3-ethernet, which NetworkManager only matches
     # to an Ethernet-type device (veth, not dummy). The peer is brought up
@@ -499,12 +501,22 @@ setup_bond_port() {
     ip link add "${bond_port_interface}" type veth peer name "${bond_peer_interface}"
     bond_veth_created=true
     ip link set "${bond_peer_interface}" up
+    ip link set "${bond_port_interface}" up
     udevadm trigger --action=add --subsystem-match=net
     udevadm settle --timeout=10
+    wait_for_managed_device "${bond_port_interface}" ethernet
 }
 
 wait_for_managed_device() {
     local interface="$1" device_type="$2" device_state=""
+
+    # NetworkManager may not have seen a newly created interface yet.
+    for _ in $(seq 1 30); do
+        if nmcli device show "${interface}" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
 
     nmcli device set "${interface}" managed yes
 
@@ -543,7 +555,6 @@ if [[ "${mode}" == "wifi-integration" ]]; then
 elif [[ "${mode}" == "all" || "${mode}" == "integration" ]]; then
     start_udev
     setup_veth_network
-    setup_bond_port
 fi
 
 start_dbus
@@ -619,7 +630,6 @@ if [[ "${mode}" == "wifi-integration" ]]; then
     export NMRS_WIFI_SAE_PASSWORD="${hwsim_sae_password}"
 elif [[ "${mode}" == "all" || "${mode}" == "integration" ]]; then
     wait_for_managed_device "${wired_client_interface}" ethernet
-    wait_for_managed_device "${bond_port_interface}" ethernet
 
     export NMRS_REQUIRE_WIRED=1
     export NMRS_WIRED_INTERFACE="${wired_client_interface}"
@@ -635,6 +645,7 @@ case "${mode}" in
             networkmanager_ -- --ignored --test-threads=1
         cargo test --locked --test integration_test --all-features \
             wired_ -- --ignored --test-threads=1
+        setup_bond_port
         cargo test --locked --test integration_test --all-features \
             bond_device_ -- --ignored --test-threads=1
         ;;
@@ -643,6 +654,7 @@ case "${mode}" in
             networkmanager_ -- --ignored --test-threads=1
         cargo test --locked --test integration_test --all-features \
             wired_ -- --ignored --test-threads=1
+        setup_bond_port
         cargo test --locked --test integration_test --all-features \
             bond_device_ -- --ignored --test-threads=1
         ;;
