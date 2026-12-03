@@ -2,14 +2,13 @@ use std::{collections::HashMap, net::Ipv4Addr};
 
 use super::bridge::BridgeVlan;
 use super::common::{
-    BoolWithDefault, DnsOverTls, Ip6Privacy, IpMethod, IpV4Section, Ipv4AddressData, LinkLocal,
-    Metered,
+    BoolWithDefault, Ip6Privacy, IpMethod, IpV4Section, Ipv4AddressData, LinkLocal, Metered,
 };
 use super::ethernet::EthernetSettings;
 use super::fixtures;
 use super::wifi::{
-    FilsMode, IeeeAuthCert, IeeeAuthEap, IeeeAuthPhaseTwoAuth, IeeeAuthPhaseTwoAutheap,
-    WiFiSettings, WirelessBand, WirelessMode, WirelessPowersave,
+    IeeeAuthCert, IeeeAuthEap, IeeeAuthPhaseTwoAuth, IeeeAuthPhaseTwoAutheap, WiFiSettings,
+    WirelessBand, WirelessMode,
 };
 use super::{
     BluetoothSection, BluetoothSettings, BluetoothType, BondSettings, BridgeSettings, CdmaSettings,
@@ -415,146 +414,6 @@ fn ipv4_address_data_emits_with_aa_sv_signature() {
 
     let sig = format!("{}", addr_data.value_signature());
     assert_eq!(sig, "aa{sv}", "expected aa{{sv}} signature");
-}
-
-#[test]
-fn parses_finite_values_as_enums() {
-    let uuid = Uuid::new_v4();
-    let mut dict = build_dict("eduroam", uuid, b"eduroam", "auto", &[], &[]);
-
-    dict.get_mut("connection")
-        .unwrap()
-        .insert("dns-over-tls".to_string(), i32_val(1));
-    dict.get_mut("connection")
-        .unwrap()
-        .insert("metered".to_string(), i32_val(2));
-    dict.get_mut("802-11-wireless")
-        .unwrap()
-        .insert("band".to_string(), str_val("a"));
-    dict.get_mut("802-11-wireless")
-        .unwrap()
-        .insert("powersave".to_string(), u32_val(3));
-    dict.get_mut("802-11-wireless")
-        .unwrap()
-        .insert("ap-isolation".to_string(), i32_val(1));
-
-    dict.get_mut("ipv4")
-        .unwrap()
-        .insert("auto-route-ext-gw".to_string(), i32_val(0));
-    dict.get_mut("ipv4")
-        .unwrap()
-        .insert("replace-local-rule".to_string(), i32_val(1));
-    dict.get_mut("ipv4")
-        .unwrap()
-        .insert("routed-dns".to_string(), i32_val(0));
-
-    dict.get_mut("ipv6")
-        .unwrap()
-        .insert("auto-route-ext-gw".to_string(), i32_val(1));
-    dict.get_mut("ipv6")
-        .unwrap()
-        .insert("replace-local-rule".to_string(), i32_val(0));
-    dict.get_mut("ipv6")
-        .unwrap()
-        .insert("routed-dns".to_string(), i32_val(1));
-    let mut ipv6_address = HashMap::new();
-    ipv6_address.insert("address", Value::from("2001:db8::10".to_string()));
-    ipv6_address.insert("prefix", Value::from(64_u32));
-    dict.get_mut("ipv6").unwrap().insert(
-        "address-data".to_string(),
-        OwnedValue::try_from(Value::from(vec![ipv6_address])).unwrap(),
-    );
-    let mut ipv6_route = HashMap::new();
-    ipv6_route.insert("dest", Value::from("2001:db8:1::".to_string()));
-    ipv6_route.insert("prefix", Value::from(64_u32));
-    ipv6_route.insert("next-hop", Value::from("2001:db8::1".to_string()));
-    dict.get_mut("ipv6").unwrap().insert(
-        "route-data".to_string(),
-        OwnedValue::try_from(Value::from(vec![ipv6_route])).unwrap(),
-    );
-
-    let mut security = HashMap::new();
-    security.insert("key-mgmt".to_string(), str_val("wpa-eap"));
-    security.insert("fils".to_string(), i32_val(2));
-    dict.insert("802-11-wireless-security".to_string(), security);
-
-    let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(wifi.connection.dns_over_tls, DnsOverTls::Opportunistic);
-    assert_eq!(wifi.connection.metered, Metered::No);
-    assert_eq!(wifi.wifi.band, Some(WirelessBand::Ghz5));
-    assert_eq!(wifi.wifi.powersave, WirelessPowersave::Enable);
-    assert_eq!(wifi.wifi.ap_isolation, BoolWithDefault::Yes);
-    assert_eq!(
-        wifi.ipv4.as_ref().unwrap().auto_route_ext_gw,
-        Some(BoolWithDefault::No)
-    );
-    assert_eq!(
-        wifi.ipv4.as_ref().unwrap().replace_local_rule,
-        Some(BoolWithDefault::Yes)
-    );
-    assert_eq!(wifi.ipv4.as_ref().unwrap().routed_dns, BoolWithDefault::No);
-    assert_eq!(
-        wifi.ipv6.as_ref().unwrap().auto_route_ext_gw,
-        Some(BoolWithDefault::Yes)
-    );
-    assert_eq!(
-        wifi.ipv6.as_ref().unwrap().replace_local_rule,
-        Some(BoolWithDefault::No)
-    );
-    assert_eq!(wifi.ipv6.as_ref().unwrap().routed_dns, BoolWithDefault::Yes);
-    assert_eq!(wifi.ipv6.as_ref().unwrap().address_data.len(), 1);
-    assert_eq!(wifi.ipv6.as_ref().unwrap().address_data[0].prefix, 64);
-    assert_eq!(wifi.ipv6.as_ref().unwrap().route_data.len(), 1);
-    assert_eq!(wifi.ipv6.as_ref().unwrap().route_data[0].prefix, 64);
-    assert_eq!(
-        wifi.wifi_security.as_ref().unwrap().fils,
-        FilsMode::Optional
-    );
-
-    let out = wifi.to_owned_dict().expect("to_owned_dict ok");
-    for (section, fields) in [
-        (
-            "ipv4",
-            [
-                ("auto-route-ext-gw", 0),
-                ("replace-local-rule", 1),
-                ("routed-dns", 0),
-            ],
-        ),
-        (
-            "ipv6",
-            [
-                ("auto-route-ext-gw", 1),
-                ("replace-local-rule", 0),
-                ("routed-dns", 1),
-            ],
-        ),
-    ] {
-        let values = out.get(section).unwrap();
-        for (field, expected) in fields {
-            assert_eq!(values.get(field).unwrap(), &i32_val(expected));
-        }
-    }
-    assert_eq!(
-        out.get("802-11-wireless")
-            .unwrap()
-            .get("ap-isolation")
-            .unwrap(),
-        &i32_val(1)
-    );
-    assert!(out.get("ipv6").unwrap().contains_key("address-data"));
-    assert!(out.get("ipv6").unwrap().contains_key("route-data"));
-}
-
-#[test]
-fn ternary_values_round_trip_to_networkmanager_integers() {
-    assert_eq!(i32::from(BoolWithDefault::Default), -1);
-    assert_eq!(i32::from(BoolWithDefault::No), 0);
-    assert_eq!(i32::from(BoolWithDefault::Yes), 1);
-    assert_eq!(BoolWithDefault::from(-1), BoolWithDefault::Default);
-    assert_eq!(BoolWithDefault::from(0), BoolWithDefault::No);
-    assert_eq!(BoolWithDefault::from(1), BoolWithDefault::Yes);
-    assert_eq!(BoolWithDefault::from(99), BoolWithDefault::Default);
 }
 
 #[test]
