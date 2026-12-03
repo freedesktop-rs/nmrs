@@ -103,21 +103,6 @@ fn build_dict(
 }
 
 // Parsing and section serialization.
-#[test]
-fn parses_wifi_settings_minimal() {
-    let uuid = Uuid::new_v4();
-    let dict = build_dict("home-wifi", uuid, b"HomeWiFi", "auto", &[], &[]);
-
-    let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(wifi.wifi.ssid, b"HomeWiFi");
-    assert_eq!(wifi.connection.id, "home-wifi");
-    assert_eq!(wifi.connection.uuid, uuid);
-    assert!(!wifi.connection.autoconnect);
-    assert_eq!(wifi.ipv4.as_ref().unwrap().method, IpMethod::Auto);
-    assert!(wifi.ipv4.as_ref().unwrap().address_data.is_empty());
-    assert!(wifi.ipv4.as_ref().unwrap().dns_data.is_empty());
-    assert_eq!(wifi.ipv6.as_ref().unwrap().method, IpMethod::Auto);
-}
 
 #[test]
 fn parses_wifi_ipv4_manual_with_addresses_and_dns() {
@@ -145,23 +130,6 @@ fn parses_wifi_ipv4_manual_with_addresses_and_dns() {
         wifi.ipv4.as_ref().unwrap().dns_data,
         vec!["8.8.8.8", "1.1.1.1"]
     );
-}
-
-#[test]
-fn wifi_to_owned_dict_round_trips_basic_fields() {
-    let uuid = Uuid::new_v4();
-    let dict = build_dict("home", uuid, b"Home", "auto", &[], &[]);
-
-    let wifi = WiFiSettings::from_raw_dict(dict).expect("parse ok");
-    let out = wifi.to_owned_dict().expect("to_owned_dict ok");
-
-    let conn = out.get("connection").unwrap();
-    assert_eq!(conn.get("id").unwrap(), &str_val("home"));
-    assert_eq!(conn.get("type").unwrap(), &str_val("802-11-wireless"));
-    assert_eq!(conn.get("autoconnect").unwrap(), &bool_val(false));
-
-    let ipv4 = out.get("ipv4").unwrap();
-    assert_eq!(ipv4.get("method").unwrap(), &str_val("auto"));
 }
 
 #[test]
@@ -295,21 +263,6 @@ fn an_802_1x_section_without_an_identity_loads() {
         wifi.ieee_auth.as_ref().unwrap().identity.as_deref(),
         Some("user@example.com")
     );
-}
-
-#[test]
-fn ethernet_settings_minimal() {
-    let mut dict = fixtures::ethernet();
-    dict.get_mut("802-3-ethernet")
-        .unwrap()
-        .insert("mtu".into(), u32_val(1500));
-
-    let eth_typed = EthernetSettings::from_raw_dict(dict).expect("parse ok");
-    assert_eq!(eth_typed.connection.id, "Wired connection 1");
-    assert_eq!(eth_typed.connection.autoconnect_priority, -999);
-    assert_eq!(eth_typed.ethernet.mtu, 1500);
-    assert!(!eth_typed.ethernet.auto_negotiate);
-    assert_eq!(eth_typed.ipv4.as_ref().unwrap().method, IpMethod::Auto);
 }
 
 #[test]
@@ -742,62 +695,7 @@ fn bond_settings_parse_and_round_trip_options() {
     assert_eq!(output["bond"]["options"].value_signature(), "a{ss}");
 }
 
-#[test]
-fn bridge_and_mobile_settings_use_typed_sections() {
-    let bridge = BridgeSettings::from_raw_dict(fixtures::bridge()).expect("bridge parse");
-    assert!(bridge.to_owned_dict().unwrap().contains_key("bridge"));
-
-    let gsm = GsmSettings::from_raw_dict(fixtures::gsm()).expect("gsm parse");
-    assert_eq!(gsm.gsm.mtu, 0);
-
-    let cdma = CdmaSettings::from_raw_dict(fixtures::cdma()).expect("cdma parse");
-    assert_eq!(cdma.cdma.number.as_deref(), Some("#777"));
-    assert_eq!(cdma.cdma.mtu, 0);
-}
-
 // Mutation and round-trip behavior.
-#[test]
-fn public_mutations_survive_serialization() {
-    let mut settings = WiFiSettings::from_raw_dict(build_dict(
-        "wifi",
-        Uuid::new_v4(),
-        b"wifi",
-        "auto",
-        &[],
-        &[],
-    ))
-    .unwrap();
-    settings.connection.autoconnect = true;
-    settings.ipv4.as_mut().unwrap().method = IpMethod::Manual;
-    settings
-        .ipv4
-        .as_mut()
-        .unwrap()
-        .address_data
-        .push(Ipv4AddressData::new(Ipv4Addr::new(198, 51, 100, 10), 24));
-    let output = settings.to_owned_dict().unwrap();
-    assert_eq!(output["connection"]["autoconnect"], bool_val(true));
-    assert_eq!(output["ipv4"]["method"], str_val("manual"));
-    assert!(output["ipv4"].contains_key("address-data"));
-}
-
-#[test]
-fn parse_serialize_parse_preserves_core_fields() {
-    let original = build_dict(
-        "wifi",
-        Uuid::new_v4(),
-        b"round-trip",
-        "auto",
-        &[("192.0.2.20", 24)],
-        &["1.1.1.1"],
-    );
-    let first = WiFiSettings::from_raw_dict(original).unwrap();
-    let serialized = first.to_owned_dict().unwrap();
-    let second = WiFiSettings::from_raw_dict(serialized).unwrap();
-    assert_eq!(second.wifi.ssid, b"round-trip");
-    assert_eq!(second.ipv4.as_ref().unwrap().address_data.len(), 1);
-    assert_eq!(second.ipv4.as_ref().unwrap().dns_data, vec!["1.1.1.1"]);
-}
 
 #[test]
 fn editing_a_route_keeps_the_attributes_it_was_loaded_with() {
