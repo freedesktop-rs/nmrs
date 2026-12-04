@@ -10,6 +10,7 @@ use crate::api::models::{
     WireGuardPeer,
 };
 use crate::{EapMethod, EapOptions};
+use std::net::IpAddr;
 
 /// Maximum SSID length in bytes (802.11 standard).
 const MAX_SSID_BYTES: usize = 32;
@@ -449,16 +450,12 @@ fn validate_cidr(cidr: &str) -> Result<(), ConnectionError> {
         ));
     }
 
-    let parts: Vec<&str> = cidr.split('/').collect();
-    if parts.len() != 2 {
-        return Err(ConnectionError::InvalidAddress(format!(
+    let (address, prefix) = cidr.split_once('/').ok_or_else(|| {
+        ConnectionError::InvalidAddress(format!(
             "Invalid CIDR notation '{}' (must be 'address/prefix')",
             cidr
-        )));
-    }
-
-    let address = parts[0];
-    let prefix = parts[1];
+        ))
+    })?;
 
     let prefix_num = prefix.parse::<u8>().map_err(|_| {
         ConnectionError::InvalidAddress(format!(
@@ -467,47 +464,14 @@ fn validate_cidr(cidr: &str) -> Result<(), ConnectionError> {
         ))
     })?;
 
-    if address.contains(':') {
-        // IPv6
-        if prefix_num > 128 {
-            return Err(ConnectionError::InvalidAddress(format!(
-                "IPv6 prefix length {} is too large (max 128)",
-                prefix_num
-            )));
-        }
-        if address.parse::<std::net::Ipv6Addr>().is_err() {
-            return Err(ConnectionError::InvalidAddress(format!(
-                "Invalid IPv6 address '{}'",
-                address
-            )));
-        }
-    } else {
-        // IPv4
-        if prefix_num > 32 {
-            return Err(ConnectionError::InvalidAddress(format!(
-                "IPv4 prefix length {} is too large (max 32)",
-                prefix_num
-            )));
-        }
-        // Validate IPv4 format
-        let octets: Vec<&str> = address.split('.').collect();
-        if octets.len() != 4 {
-            return Err(ConnectionError::InvalidAddress(format!(
-                "Invalid IPv4 address '{}' (must have 4 octets)",
-                address
-            )));
-        }
-        for octet in octets {
-            let num = octet.parse::<u16>().map_err(|_| {
-                ConnectionError::InvalidAddress(format!("Invalid IPv4 octet '{}'", octet))
-            })?;
-            if num > 255 {
-                return Err(ConnectionError::InvalidAddress(format!(
-                    "IPv4 octet {} is too large (max 255)",
-                    num
-                )));
-            }
-        }
+    let (family, max_prefix) = match parse_ip_address(address)? {
+        IpAddr::V4(_) => ("IPv4", 32),
+        IpAddr::V6(_) => ("IPv6", 128),
+    };
+    if prefix_num > max_prefix {
+        return Err(ConnectionError::InvalidAddress(format!(
+            "{family} prefix length {prefix_num} is too large (max {max_prefix})"
+        )));
     }
 
     Ok(())
@@ -591,38 +555,21 @@ fn validate_ip_address(ip: &str) -> Result<(), ConnectionError> {
         ));
     }
 
-    if ip.contains(':') {
-        if ip.parse::<std::net::Ipv6Addr>().is_err() {
-            return Err(ConnectionError::InvalidAddress(format!(
-                "Invalid IPv6 address '{}'",
-                ip
-            )));
-        }
-    } else {
-        let octets: Vec<&str> = ip.split('.').collect();
-        if octets.len() != 4 {
-            return Err(ConnectionError::InvalidAddress(format!(
-                "Invalid IPv4 address '{}' (must have 4 octets)",
-                ip
-            )));
-        }
-        for octet in octets {
-            let num = octet.parse::<u16>().map_err(|_| {
-                ConnectionError::InvalidAddress(format!(
-                    "Invalid IPv4 octet '{}' in address '{}'",
-                    octet, ip
-                ))
-            })?;
-            if num > 255 {
-                return Err(ConnectionError::InvalidAddress(format!(
-                    "IPv4 octet {} is too large (max 255) in address '{}'",
-                    num, ip
-                )));
-            }
-        }
-    }
-
+    parse_ip_address(ip)?;
     Ok(())
+}
+
+/// Parses an IP address (IPv4 or IPv6) with [`IpAddr`].
+///
+/// # Rules
+/// - IPv4 octets must not have leading zeros or signs (e.g., "01.2.3.4", "+1.2.3.4")
+///
+/// # Errors
+/// Returns `ConnectionError::InvalidAddress` if the address does not parse.
+fn parse_ip_address(address: &str) -> Result<IpAddr, ConnectionError> {
+    address
+        .parse::<IpAddr>()
+        .map_err(|_| ConnectionError::InvalidAddress(format!("Invalid IP address '{address}'")))
 }
 
 /// Validates an OpenVPN configuration.
@@ -1397,10 +1344,13 @@ mod tests {
                 "Invalid CIDR notation '10.0.0.0' (must be 'address/prefix')",
             ),
             ("10.0.0.0/33", "IPv4 prefix length 33 is too large (max 32)"),
-            ("256.0.0.0/24", "IPv4 octet 256 is too large (max 255)"),
+            ("256.0.0.0/24", "Invalid IP address '256.0.0.0'"),
+            ("10.0.0/24", "Invalid IP address '10.0.0'"),
+            ("010.0.0.0/24", "Invalid IP address '010.0.0.0'"),
+            ("+10.0.0.0/24", "Invalid IP address '+10.0.0.0'"),
             (
-                "10.0.0/24",
-                "Invalid IPv4 address '10.0.0' (must have 4 octets)",
+                "1.2.3.4/24/5",
+                "Invalid prefix length '24/5' in CIDR '1.2.3.4/24/5'",
             ),
         ] {
             assert_error_message!(validate_cidr(cidr), InvalidAddress, expected);
@@ -1412,7 +1362,7 @@ mod tests {
         assert_error_message!(
             validate_cidr("2001:::1/64"),
             InvalidAddress,
-            "Invalid IPv6 address '2001:::1'"
+            "Invalid IP address '2001:::1'"
         );
         assert_error_message!(
             validate_cidr("2001:db8::/129"),
@@ -1431,18 +1381,12 @@ mod tests {
     #[test]
     fn test_validate_ip_address_ipv4_invalid() {
         for (address, expected) in [
-            (
-                "256.1.1.1",
-                "IPv4 octet 256 is too large (max 255) in address '256.1.1.1'",
-            ),
-            (
-                "192.168.1",
-                "Invalid IPv4 address '192.168.1' (must have 4 octets)",
-            ),
-            (
-                "192.168.1.1.1",
-                "Invalid IPv4 address '192.168.1.1.1' (must have 4 octets)",
-            ),
+            ("256.1.1.1", "Invalid IP address '256.1.1.1'"),
+            ("192.168.1", "Invalid IP address '192.168.1'"),
+            ("192.168.1.1.1", "Invalid IP address '192.168.1.1.1'"),
+            ("01.02.03.04", "Invalid IP address '01.02.03.04'"),
+            ("1.2.3.04", "Invalid IP address '1.2.3.04'"),
+            ("+1.2.3.4", "Invalid IP address '+1.2.3.4'"),
         ] {
             assert_error_message!(validate_ip_address(address), InvalidAddress, expected);
         }
@@ -1454,7 +1398,7 @@ mod tests {
             assert_error_message!(
                 validate_ip_address(address),
                 InvalidAddress,
-                format!("Invalid IPv6 address '{address}'")
+                format!("Invalid IP address '{address}'")
             );
         }
     }
@@ -1657,7 +1601,7 @@ mod tests {
         assert_error_message!(
             validate_vpn_credentials(&credentials),
             InvalidAddress,
-            "Invalid IPv4 address 'not-an-ip' (must have 4 octets)"
+            "Invalid IP address 'not-an-ip'"
         );
 
         credentials.dns = Some(vec!["1.1.1.1".into(), "2001:4860:4860::8888".into()]);
@@ -1927,7 +1871,17 @@ mod tests {
         assert_error_message!(
             validate_openvpn_config(&config),
             InvalidAddress,
-            "Invalid IPv4 address 'not-an-ip' (must have 4 octets)"
+            "Invalid IP address 'not-an-ip'"
+        );
+    }
+
+    #[test]
+    fn test_validate_openvpn_dns_leading_zeros() {
+        let config = base_openvpn_config().with_dns(vec!["01.02.03.04".into()]);
+        assert_error_message!(
+            validate_openvpn_config(&config),
+            InvalidAddress,
+            "Invalid IP address '01.02.03.04'"
         );
     }
 
@@ -2039,7 +1993,7 @@ mod tests {
         assert_error_message!(
             validate_openvpn_config(&next_hop),
             InvalidAddress,
-            "Invalid IPv4 address 'bad-gateway' (must have 4 octets)"
+            "Invalid IP address 'bad-gateway'"
         );
 
         let valid = base_openvpn_config().with_routes(vec![
