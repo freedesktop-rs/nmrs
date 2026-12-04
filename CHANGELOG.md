@@ -56,6 +56,10 @@ All notable changes to the `nmrs` crate will be documented in this file.
   the legacy key when a patch sets or removes its replacement, and drops
   `cloned-mac-address` when a patch sets `assigned-mac-address`.
   ([#601](https://github.com/freedesktop-rs/nmrs/pull/601))
+- VPN credential and OpenVPN validation accepted IPv4 addresses with leading
+  zeros or a `+` sign, such as `01.02.03.04`. Addresses and CIDRs are now parsed
+  with `std::net`, matching `WireGuardBuilder`.
+  ([#651](https://github.com/freedesktop-rs/nmrs/pull/651))
 
 ## [3.5.13] - 2026-11-18
 ### Added
