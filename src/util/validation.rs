@@ -450,12 +450,15 @@ fn validate_cidr(cidr: &str) -> Result<(), ConnectionError> {
         ));
     }
 
-    let (address, prefix) = cidr.split_once('/').ok_or_else(|| {
-        ConnectionError::InvalidAddress(format!(
-            "Invalid CIDR notation '{}' (must be 'address/prefix')",
-            cidr
-        ))
-    })?;
+    let (address, prefix) = cidr
+        .split_once('/')
+        .filter(|(_, prefix)| !prefix.contains('/'))
+        .ok_or_else(|| {
+            ConnectionError::InvalidAddress(format!(
+                "Invalid CIDR notation '{}' (must be 'address/prefix')",
+                cidr
+            ))
+        })?;
 
     let prefix_num = prefix.parse::<u8>().map_err(|_| {
         ConnectionError::InvalidAddress(format!(
@@ -1350,7 +1353,7 @@ mod tests {
             ("+10.0.0.0/24", "Invalid IP address '+10.0.0.0'"),
             (
                 "1.2.3.4/24/5",
-                "Invalid prefix length '24/5' in CIDR '1.2.3.4/24/5'",
+                "Invalid CIDR notation '1.2.3.4/24/5' (must be 'address/prefix')",
             ),
         ] {
             assert_error_message!(validate_cidr(cidr), InvalidAddress, expected);
