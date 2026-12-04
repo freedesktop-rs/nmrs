@@ -382,7 +382,20 @@ fn validate_wireguard_peer(peer: &WireGuardPeer) -> Result<(), ConnectionError> 
     Ok(())
 }
 
-fn validate_wireguard_gateway(gateway: &str, label: &str) -> Result<(), ConnectionError> {
+/// Validates a WireGuard endpoint. `label` prefixes error messages.
+///
+/// # Rules
+/// - Must be in "host:port" format
+/// - Host must not be empty
+/// - IPv6 hosts must be bracketed (e.g., `[2001:db8::1]:51820`)
+/// - Port must be 1-65535
+///
+/// # Errors
+/// Returns `ConnectionError::InvalidGateway` if the endpoint is invalid.
+pub(crate) fn validate_wireguard_gateway(
+    gateway: &str,
+    label: &str,
+) -> Result<(), ConnectionError> {
     if gateway.trim().is_empty() {
         return Err(ConnectionError::InvalidGateway(format!(
             "{label} gateway cannot be empty"
@@ -412,11 +425,13 @@ fn validate_wireguard_gateway(gateway: &str, label: &str) -> Result<(), Connecti
     }
 
     let port = port_str.parse::<u16>().map_err(|_| {
-        ConnectionError::InvalidGateway(format!("Invalid port number in gateway '{gateway}'"))
+        ConnectionError::InvalidGateway(format!(
+            "{label} gateway has an invalid port number, got '{gateway}'"
+        ))
     })?;
     if port == 0 {
         return Err(ConnectionError::InvalidGateway(format!(
-            "Port number in gateway '{gateway}' cannot be 0"
+            "{label} gateway port cannot be 0, got '{gateway}'"
         )));
     }
 
@@ -1517,14 +1532,14 @@ mod tests {
         assert_error_message!(
             validate_vpn_credentials(&credentials),
             InvalidGateway,
-            "Invalid port number in gateway 'vpn.example.com:not-a-port'"
+            "VPN gateway has an invalid port number, got 'vpn.example.com:not-a-port'"
         );
 
         credentials.gateway = "vpn.example.com:0".into();
         assert_error_message!(
             validate_vpn_credentials(&credentials),
             InvalidGateway,
-            "Port number in gateway 'vpn.example.com:0' cannot be 0"
+            "VPN gateway port cannot be 0, got 'vpn.example.com:0'"
         );
 
         credentials.gateway = ":51820".into();
@@ -1594,7 +1609,7 @@ mod tests {
         assert_error_message!(
             validate_vpn_credentials(&credentials),
             InvalidGateway,
-            "Peer 0: Port number in gateway 'vpn.example.com:0' cannot be 0"
+            "Peer 0: Peer gateway port cannot be 0, got 'vpn.example.com:0'"
         );
 
         credentials.peers[0].gateway = "2001:db8::1:51820".into();
