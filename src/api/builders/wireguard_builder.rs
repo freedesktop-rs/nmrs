@@ -13,6 +13,7 @@ use super::connection_builder::{ConnectionBuilder, IpConfig};
 use crate::api::models::{ConnectionError, WireGuardPeer};
 use crate::core::wireguard_conf;
 use crate::types::constants::secret_flags;
+use crate::util::validation::validate_wireguard_gateway;
 
 /// Builder for WireGuard VPN connections.
 ///
@@ -319,7 +320,7 @@ impl WireGuardBuilder {
         // Validate each peer
         for (i, peer) in self.peers.iter().enumerate() {
             validate_wireguard_key(&peer.public_key, &format!("Peer {} public key", i))?;
-            validate_gateway(&peer.gateway)?;
+            validate_wireguard_gateway(&peer.gateway, &format!("Peer {i}"))?;
 
             if peer.allowed_ips.is_empty() {
                 return Err(ConnectionError::InvalidPeers(format!(
@@ -429,8 +430,6 @@ impl WireGuardBuilder {
     }
 }
 
-// Validation functions (same as in vpn.rs)
-
 fn validate_wireguard_key(key: &str, key_type: &str) -> Result<(), ConnectionError> {
     if key.trim().is_empty() {
         return Err(invalid_wireguard_key(
@@ -497,42 +496,6 @@ fn validate_address(address: &str) -> Result<(IpAddr, u32), ConnectionError> {
     }
 
     Ok((ip, prefix))
-}
-
-fn validate_gateway(gateway: &str) -> Result<(), ConnectionError> {
-    if gateway.trim().is_empty() {
-        return Err(ConnectionError::InvalidGateway(
-            "gateway cannot be empty".into(),
-        ));
-    }
-
-    let (host, port_str) = gateway.rsplit_once(':').ok_or_else(|| {
-        ConnectionError::InvalidGateway(format!("gateway must be in 'host:port' format: {gateway}"))
-    })?;
-    if host.trim().is_empty() {
-        return Err(ConnectionError::InvalidGateway(
-            "gateway host cannot be empty".into(),
-        ));
-    }
-    if host.contains(':')
-        && !(host.starts_with('[')
-            && host.ends_with(']')
-            && host[1..host.len() - 1].parse::<Ipv6Addr>().is_ok())
-    {
-        return Err(ConnectionError::InvalidGateway(format!(
-            "IPv6 gateway must use '[address]:port' format: {gateway}"
-        )));
-    }
-
-    let port: u16 = port_str
-        .parse()
-        .map_err(|_| ConnectionError::InvalidGateway(format!("invalid port number: {port_str}")))?;
-
-    if port == 0 {
-        return Err(ConnectionError::InvalidGateway("port cannot be 0".into()));
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -927,10 +890,10 @@ mod tests {
     #[test]
     fn validates_gateway_host_and_ipv6_brackets() {
         for (gateway, expected) in [
-            (":51820", "gateway host cannot be empty"),
+            (":51820", "Peer 0 gateway host cannot be empty"),
             (
                 "2001:db8::1:51820",
-                "IPv6 gateway must use '[address]:port' format: 2001:db8::1:51820",
+                "Peer 0 IPv6 gateway must use '[address]:port' format, got '2001:db8::1:51820'",
             ),
         ] {
             let mut peer = create_test_peer();
