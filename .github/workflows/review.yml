@@ -94,6 +94,8 @@ jobs:
           claude -p "$task
 
           $persona" \
+            --setting-sources user \
+            --strict-mcp-config \
             --allowedTools "Read,Grep,Glob" \
             --disallowedTools "Bash,Edit,Write,WebFetch,WebSearch" \
             --max-turns 30 \
