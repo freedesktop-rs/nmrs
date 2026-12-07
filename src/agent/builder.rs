@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use log::debug;
 use zbus::Connection;
 
@@ -13,6 +13,7 @@ use crate::dbus::AgentManagerProxy;
 
 use super::iface::SecretAgentInterface;
 use super::request::{CancelReason, SecretAgentCapabilities, SecretRequest, SecretStoreEvent};
+use super::reregister::{SecretRegistrationEvent, name_owner_stream, run_reregistration};
 
 const DEFAULT_IDENTIFIER: &str = "com.system76.CosmicApplets.nmrs.secret_agent";
 const DEFAULT_OBJECT_PATH: &str = "/org/freedesktop/NetworkManager/SecretAgent";
@@ -67,6 +68,27 @@ fn registration_error(error: zbus::Error, operation: &str) -> ConnectionError {
             source: error,
         },
     }
+}
+
+async fn reregister_agent(
+    conn: &Connection,
+    identifier: &str,
+    capabilities: SecretAgentCapabilities,
+) -> crate::Result<()> {
+    let proxy = AgentManagerProxy::new(conn)
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: "creating AgentManager proxy for re-registration".into(),
+            source: e,
+        })?;
+    proxy
+        .register_with_capabilities(identifier, capabilities.bits())
+        .await
+        .map_err(|error| {
+            registration_error(error, "re-registering secret agent with NetworkManager")
+        })?;
+    debug!("Re-registered secret agent '{identifier}'");
+    Ok(())
 }
 
 fn unregistration_error(error: zbus::Error) -> ConnectionError {
@@ -130,12 +152,14 @@ impl SecretAgent {
 /// | capabilities | [`SecretAgentCapabilities::VPN_HINTS`] |
 /// | object path | `/org/freedesktop/NetworkManager/SecretAgent` |
 /// | queue depth | 32 |
+/// | auto re-register | off |
 #[derive(Debug)]
 pub struct SecretAgentBuilder {
     identifier: String,
     capabilities: SecretAgentCapabilities,
     object_path: String,
     queue_depth: usize,
+    auto_reregister: bool,
 }
 
 impl Default for SecretAgentBuilder {
@@ -145,6 +169,7 @@ impl Default for SecretAgentBuilder {
             capabilities: SecretAgentCapabilities::VPN_HINTS,
             object_path: DEFAULT_OBJECT_PATH.into(),
             queue_depth: DEFAULT_QUEUE_DEPTH,
+            auto_reregister: false,
         }
     }
 }
@@ -190,6 +215,20 @@ impl SecretAgentBuilder {
         self
     }
 
+    /// Re-registers the agent whenever NetworkManager's D-Bus name gets a new
+    /// owner, like after a restart. Off by default.
+    ///
+    /// A failed attempt is retried with exponential backoff, capped at one
+    /// minute, until it succeeds or NetworkManager goes away again. Outcomes
+    /// are reported through
+    /// [`SecretAgentHandle::registration_events()`]. Re-registration stops
+    /// when the handle is unregistered or dropped.
+    #[must_use]
+    pub fn with_auto_reregister(mut self, enabled: bool) -> Self {
+        self.auto_reregister = enabled;
+        self
+    }
+
     /// Connects to the system bus, registers the agent with NetworkManager,
     /// and returns a handle and a stream of incoming secret requests.
     ///
@@ -208,6 +247,7 @@ impl SecretAgentBuilder {
         let (request_tx, request_rx) = mpsc::channel(self.queue_depth);
         let (cancel_tx, cancel_rx) = mpsc::unbounded();
         let (store_tx, store_rx) = mpsc::unbounded();
+        let (registration_tx, registration_rx) = mpsc::unbounded();
 
         let iface = SecretAgentInterface {
             request_tx,
@@ -238,6 +278,12 @@ impl SecretAgentBuilder {
             self.identifier, self.object_path
         );
 
+        let owners = if self.auto_reregister {
+            Some(name_owner_stream(&conn).await?)
+        } else {
+            None
+        };
+
         let agent_proxy =
             AgentManagerProxy::new(&conn)
                 .await
@@ -258,6 +304,25 @@ impl SecretAgentBuilder {
             self.identifier, self.capabilities
         );
 
+        let reregister_stop = owners.map(|owners| {
+            let (stop_tx, stop_rx) = oneshot::channel();
+            let conn = conn.clone();
+            let identifier = self.identifier.clone();
+            let capabilities = self.capabilities;
+            let register = move || {
+                let conn = conn.clone();
+                let identifier = identifier.clone();
+                async move { reregister_agent(&conn, &identifier, capabilities).await }
+            };
+            tokio::spawn(run_reregistration(
+                owners,
+                register,
+                registration_tx,
+                stop_rx,
+            ));
+            stop_tx
+        });
+
         let handle = SecretAgentHandle {
             conn,
             identifier: self.identifier,
@@ -265,6 +330,8 @@ impl SecretAgentBuilder {
             object_path: self.object_path,
             cancel_rx,
             store_rx,
+            registration_rx,
+            reregister_stop,
         };
 
         Ok((handle, request_rx))
@@ -286,6 +353,8 @@ pub struct SecretAgentHandle {
     object_path: String,
     cancel_rx: mpsc::UnboundedReceiver<CancelReason>,
     store_rx: mpsc::UnboundedReceiver<SecretStoreEvent>,
+    registration_rx: mpsc::UnboundedReceiver<SecretRegistrationEvent>,
+    reregister_stop: Option<oneshot::Sender<()>>,
 }
 
 impl std::fmt::Debug for SecretAgentHandle {
@@ -304,25 +373,13 @@ impl SecretAgentHandle {
     /// D-Bus name owner changed). Calling it while the agent is still registered
     /// returns [`ConnectionError::AgentAlreadyRegistered`]. The same long-lived
     /// handle can be kept and re-registered whenever NetworkManager comes back.
+    /// [`SecretAgentBuilder::with_auto_reregister`] does this automatically.
     ///
     /// # Errors
     ///
     /// Returns an error if the D-Bus call to `RegisterWithCapabilities` fails.
     pub async fn reregister(&self) -> crate::Result<()> {
-        let proxy = AgentManagerProxy::new(&self.conn).await.map_err(|e| {
-            ConnectionError::DbusOperation {
-                context: "creating AgentManager proxy for re-registration".into(),
-                source: e,
-            }
-        })?;
-        proxy
-            .register_with_capabilities(&self.identifier, self.capabilities.bits())
-            .await
-            .map_err(|error| {
-                registration_error(error, "re-registering secret agent with NetworkManager")
-            })?;
-        debug!("Re-registered secret agent '{}'", self.identifier);
-        Ok(())
+        reregister_agent(&self.conn, &self.identifier, self.capabilities).await
     }
 
     /// Unregisters the agent from NetworkManager and stops serving its object.
@@ -336,6 +393,8 @@ impl SecretAgentHandle {
     /// Returns an error if the D-Bus `Unregister` call fails or if the agent's
     /// object could not be removed from the object server.
     pub async fn unregister(self) -> crate::Result<()> {
+        drop(self.reregister_stop);
+
         let unregistered = async {
             let proxy = AgentManagerProxy::new(&self.conn).await.map_err(|e| {
                 ConnectionError::DbusOperation {
@@ -386,6 +445,16 @@ impl SecretAgentHandle {
     /// always acknowledges them immediately.
     pub fn store_events(&mut self) -> &mut mpsc::UnboundedReceiver<SecretStoreEvent> {
         &mut self.store_rx
+    }
+
+    /// Returns a mutable reference to the re-registration event stream.
+    ///
+    /// Yields [`SecretRegistrationEvent`] items when the agent was built with
+    /// [`with_auto_reregister(true)`](SecretAgentBuilder::with_auto_reregister)
+    /// and NetworkManager restarted. Otherwise the stream ends without
+    /// yielding.
+    pub fn registration_events(&mut self) -> &mut mpsc::UnboundedReceiver<SecretRegistrationEvent> {
+        &mut self.registration_rx
     }
 }
 
@@ -488,6 +557,7 @@ mod tests {
         let (request_tx, _request_rx) = mpsc::channel(DEFAULT_QUEUE_DEPTH);
         let (cancel_tx, cancel_rx) = mpsc::unbounded();
         let (store_tx, store_rx) = mpsc::unbounded();
+        let (_registration_tx, registration_rx) = mpsc::unbounded();
 
         conn.object_server()
             .at(
@@ -512,6 +582,8 @@ mod tests {
             object_path: object_path.to_owned(),
             cancel_rx,
             store_rx,
+            registration_rx,
+            reregister_stop: None,
         }
     }
 
