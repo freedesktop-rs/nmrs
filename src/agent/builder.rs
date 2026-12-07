@@ -505,6 +505,7 @@ mod tests {
         assert_eq!(builder.identifier, DEFAULT_IDENTIFIER);
         assert_eq!(builder.capabilities, SecretAgentCapabilities::VPN_HINTS);
         assert_eq!(builder.queue_depth, DEFAULT_QUEUE_DEPTH);
+        assert!(!builder.auto_reregister);
     }
 
     #[test]
@@ -513,12 +514,14 @@ mod tests {
             .with_identifier("org.example.nmrs.agent")
             .with_capabilities(SecretAgentCapabilities::empty())
             .with_object_path("/org/example/nmrs/Agent")
-            .with_queue_depth(7);
+            .with_queue_depth(7)
+            .with_auto_reregister(true);
 
         assert_eq!(builder.identifier, "org.example.nmrs.agent");
         assert_eq!(builder.capabilities, SecretAgentCapabilities::empty());
         assert_eq!(builder.object_path, "/org/example/nmrs/Agent");
         assert_eq!(builder.queue_depth, 7);
+        assert!(builder.auto_reregister);
     }
 
     /// A private peer-to-peer connection pair over a socketpair, so the tests
