@@ -200,6 +200,7 @@ let nm = NetworkManager::with_config(config).await?;
 
 ## Next Steps
 
+- [Typed, Editable Settings](./settings.md) – edit a saved profile's 802.1X keys through the `ieee_auth` field of `WiFiSettings`
 - [Hidden Networks](./wifi-hidden.md) – enterprise networks are often hidden
 - [Custom Timeouts](../advanced/timeouts.md) – increase timeout for slow auth servers
 - [Error Handling](./error-handling.md) – handle enterprise auth errors

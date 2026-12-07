@@ -124,6 +124,8 @@ secret. If that activation fails, nmrs preserves the saved profile so it can be
 retried, inspected, or removed with `forget()`.
 
 See [Connection Profiles](./profiles.md) for more on managing saved connections.
+To change one, load it as `WiFiSettings`, edit it, and save the patch, as
+[Typed, Editable Settings](./settings.md) describes.
 
 ## Error Handling
 

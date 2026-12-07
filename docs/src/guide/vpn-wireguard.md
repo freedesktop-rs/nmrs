@@ -164,6 +164,28 @@ Other wg-quick keys, such as `PostUp`, `Table`, or `ListenPort`, are skipped. Ev
 
 A malformed line returns `InvalidInput` with the line number. A `[Peer]` without `PublicKey`, `Endpoint`, or `AllowedIPs` returns `InvalidPeers`.
 
+## Editing a Saved Profile
+
+A saved WireGuard profile loads as `WireGuardSettings`. Its `wireguard` field has the listen port, MTU, firewall mark, and the peer list, so a peer can be changed or added without building the connection again:
+
+```rust
+use nmrs::NetworkManager;
+use nmrs::settings::WireGuardSettings;
+
+let nm = NetworkManager::new().await?;
+
+if let Some(uuid) = nm.get_saved_connection_uuid("MyVPN").await? {
+    let mut vpn: WireGuardSettings = nm.settings(&uuid).await?;
+    vpn.wireguard.mtu = 1380;
+    if let Some(peer) = vpn.wireguard.peers.first_mut() {
+        peer.persistent_keepalive = Some(25);
+    }
+    nm.update_saved_connection(&uuid, vpn.to_patch()?).await?;
+}
+```
+
+NetworkManager does not return the private key or the preshared keys when a profile is read, so they load as `None`. Leaving them that way keeps the stored keys. See [Typed, Editable Settings](./settings.md#secrets) before setting one.
+
 ## Validation
 
 nmrs validates all WireGuard parameters before sending them to NetworkManager:
@@ -193,6 +215,7 @@ Invalid parameters produce specific error variants:
 ## Next Steps
 
 - [VPN Management](./vpn-management.md) – list, disconnect, and remove VPN connections
+- [Typed, Editable Settings](./settings.md) – edit a saved WireGuard profile
 - [OpenVPN Setup](./vpn-openvpn.md) – set up OpenVPN connections
 - [Custom Timeouts](../advanced/timeouts.md) – adjust VPN connection timeouts
 - [Error Handling](./error-handling.md) – handle VPN-specific errors

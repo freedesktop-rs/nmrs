@@ -22,6 +22,9 @@ cargo test --lib api::models::tests
 # Builder tests
 cargo test --lib api::builders
 
+# Typed settings tests
+cargo test --lib api::settings
+
 # Validation tests
 cargo test --lib util::validation
 ```
@@ -40,7 +43,10 @@ The harness sets `NMRS_REQUIRE_NETWORKMANAGER=1` and provisions a private veth
 pair with DHCP before setting `NMRS_REQUIRE_WIRED=1`. It covers saved settings,
 exact direct and unified settings events, a NetworkManager-routed secret request
 and reply, native WireGuard activation, wired discovery, typed active-connection
-data, DHCP activation, disconnect, and cleanup. Once a capability is declared,
+data, DHCP activation, disconnect, and cleanup. The
+`networkmanager_typed_*_round_trip` tests load an Ethernet, WireGuard, bridge,
+bond, and VLAN profile as its `nmrs::settings` struct, edit it, save it, and
+check that no other key of the profile changed. Once a capability is declared,
 an unavailable daemon, a D-Bus error, a missing event, or a timeout is a test
 failure. There are no skip-as-pass branches.
 
@@ -76,6 +82,24 @@ Each builder module includes its own tests:
 - `connection_builder.rs` — base settings, IPv4/IPv6 configuration, custom sections
 - `wireguard_builder.rs` — WireGuard settings, validation, multiple peers
 - `wifi_builder.rs` — Wi-Fi settings, bands, modes
+
+### Settings Tests (`api/settings/tests.rs`)
+
+Tests for the typed profiles in `nmrs::settings`. They parse the profiles in
+`api/settings/fixtures.rs`, which are copied from NetworkManager 1.58: either
+`GetSettings` on a running daemon, or what libnm serializes for a profile built
+in memory. Names, UUIDs, and addresses are replaced with documentation values.
+
+- Every profile type loads from its fixture and gives an empty patch when it is not edited
+- A patch carries only the keys that changed, and removes keys and sections that were cleared
+- Values this crate has no variant for, and attributes it has no field for, survive an edit
+- `Debug` output redacts keys and passwords
+- A profile of another type, a missing section, or an invalid value gives `ConnectionError::SettingsParse`
+
+Tests for a single section sit next to it, in `common/ipv4.rs`,
+`common/ipv6.rs`, `wifi/ieee_auth.rs`, and `vpn.rs`. The fixtures show what
+libnm and one daemon version send. The integration tests above are the check
+against a running NetworkManager.
 
 ### Validation Tests
 

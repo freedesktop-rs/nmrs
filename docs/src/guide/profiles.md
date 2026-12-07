@@ -36,7 +36,7 @@ async fn main() -> nmrs::Result<()> {
 
 Each `SavedConnection` includes the profile `id` (display name), `uuid`,
 `connection_type` (`"802-11-wireless"`, `"vpn"`, `"wireguard"`, `"bluetooth"`,
-…), a decoded [`SettingsSummary`](../api/models.md#settingspatch), and the
+…), a decoded [`SettingsSummary`](../api/models.md#savedconnection), and the
 typed `ipv4` / `ipv6` [`IpSettings`](../api/models.md#savedconnection) when
 the profile has those sections.
 
@@ -168,7 +168,9 @@ println!("{} ({}) autoconnect={}", profile.id, profile.connection_type, profile.
 ```
 
 For the raw `GetSettings` map (advanced consumers building their own
-decoder), use `nm.get_saved_connection_raw(uuid)`.
+decoder), use `nm.get_saved_connection_raw(uuid)`. To load the profile as a
+struct you can edit, use `nm.settings::<T>(uuid)` with one of the types in
+[Typed, Editable Settings](./settings.md).
 
 ## Updating a Profile
 
@@ -176,6 +178,14 @@ decoder), use `nm.get_saved_connection_raw(uuid)`.
 into an existing profile via NM's `Update` / `UpdateUnsaved` methods.
 This is the right call to flip `autoconnect`, change a priority, or
 update DNS without rebuilding the entire profile.
+
+A `SettingsPatch` has a field for `autoconnect`, `autoconnect_priority`, `id`,
+and `interface_name`. Every other key goes in `raw_overlay` as a D-Bus value.
+The [`nmrs::settings`](./settings.md) structs build that overlay for you: load
+the profile as the struct for its type, change the fields, and pass
+`to_patch()` to `update_saved_connection`. The patch holds only the keys that
+changed. See [Update through typed settings](#update-through-typed-settings)
+below.
 
 **Important:** the first argument is the profile **UUID** (`connection.uuid`),
 not the Wi-Fi SSID. [`Network`](../api/types.md#network) values from a scan
@@ -225,6 +235,30 @@ Common mistake: using a scanned [`Network`](../api/types.md#network)'s `ssid`
 where a UUID is required, or calling `update_saved_connection(&network.ssid, …)`.
 There is no `uuid` field on `Network` — use `get_saved_connection_uuid` or
 `SavedConnection::uuid` instead.
+
+### Update through typed settings
+
+`nm.settings(uuid)` loads the profile as one of the
+[`nmrs::settings`](./settings.md) structs, and `to_patch()` returns what was
+changed since:
+
+```rust
+use nmrs::NetworkManager;
+use nmrs::settings::WiFiSettings;
+
+let nm = NetworkManager::new().await?;
+
+if let Some(uuid) = nm.get_saved_connection_uuid("HomeWiFi").await? {
+    let mut wifi: WiFiSettings = nm.settings(&uuid).await?;
+    if let Some(ipv4) = wifi.ipv4.as_mut() {
+        ipv4.dns_data = vec!["1.1.1.1".into(), "9.9.9.9".into()];
+    }
+    nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
+}
+```
+
+Each struct loads one `connection.type`. The
+[settings guide](./settings.md) lists them and covers secrets and errors.
 
 ### Legacy IP keys
 
@@ -319,6 +353,7 @@ if let Some(path) = nm.get_saved_connection_path("HomeWiFi").await? {
 
 ## Next Steps
 
+- [Typed, Editable Settings](./settings.md) – load a profile as a struct, edit it, and save the changes
 - [WiFi Management](./wifi.md) – scan and connect to Wi-Fi networks
 - [VPN Management](./vpn-management.md) – manage VPN profiles
 - [Bluetooth](./bluetooth.md) – Bluetooth connection profiles

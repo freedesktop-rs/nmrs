@@ -56,6 +56,7 @@
 - [NetworkManager](./api/network-manager.md)
 - [Models Module](./api/models.md)
 - [Builders Module](./api/builders.md)
+- [Settings Module](./api/settings.md)
 - [Raw Module](./api/raw.md)
 - [Error Types](./api/errors.md)
 

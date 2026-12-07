@@ -92,6 +92,11 @@ not ignored: it asks nmrs to build a fresh profile with that password. If
 activation with the empty-PSK stored-secret request fails, the original saved
 profile is preserved.
 
+The saved profile can also be changed in place. It loads as `WiFiSettings`,
+with the security keys in its `wifi_security` field. See
+[Typed, Editable Settings](./settings.md), and its
+[Secrets](./settings.md#secrets) section before setting `psk`.
+
 ## Error Handling
 
 The most common errors for WPA-PSK connections:

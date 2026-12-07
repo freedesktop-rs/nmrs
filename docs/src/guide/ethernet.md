@@ -114,6 +114,29 @@ When you call `connect_wired()`:
 
 The connection profile is saved for future use, so the device will auto-connect when a cable is plugged in.
 
+## Editing the Saved Profile
+
+A saved Ethernet profile loads as `EthernetSettings`. Its `ethernet` field holds the keys of the `802-3-ethernet` section, next to the `connection`, `ipv4`, and `ipv6` sections every profile has:
+
+```rust
+use nmrs::NetworkManager;
+use nmrs::settings::EthernetSettings;
+
+let nm = NetworkManager::new().await?;
+
+for saved in nm.list_saved_connections().await? {
+    if saved.connection_type == "802-3-ethernet"
+        && saved.interface_name.as_deref() == Some("eth0")
+    {
+        let mut wired: EthernetSettings = saved.parse_settings()?;
+        wired.ethernet.mtu = 1400;
+        nm.update_saved_connection(&saved.uuid, wired.to_patch()?).await?;
+    }
+}
+```
+
+See [Typed, Editable Settings](./settings.md) for static addresses, routes, and the other sections.
+
 ## Next Steps
 
 - [Device Management](./devices.md) – list all network devices
