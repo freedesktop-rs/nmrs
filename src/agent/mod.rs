@@ -137,12 +137,14 @@
 mod builder;
 pub(crate) mod iface;
 mod request;
+mod reregister;
 
 pub use builder::{SecretAgent, SecretAgentBuilder, SecretAgentHandle};
 pub use request::{
     CancelReason, SecretAgentCapabilities, SecretAgentFlags, SecretRequest, SecretResponder,
     SecretSetting, SecretStoreEvent,
 };
+pub use reregister::SecretRegistrationEvent;
 
 /// Type alias so agent consumers only need one error type.
 pub type AgentError = crate::ConnectionError;
