@@ -1610,7 +1610,15 @@ async fn networkmanager_typed_vlan_settings_round_trip() {
                 assert_eq!(profile.connection.id, id);
                 assert_eq!(profile.vlan.parent.as_deref(), Some("nmrs-vp0"));
                 assert_eq!(profile.vlan.id, 100);
-                assert_eq!(profile.vlan.egress_priority_map, None);
+                // The daemon returns the priority maps even when they are empty.
+                assert!(
+                    profile
+                        .vlan
+                        .egress_priority_map
+                        .as_deref()
+                        .unwrap_or_default()
+                        .is_empty()
+                );
                 let ethernet = profile
                     .ethernet
                     .as_mut()
