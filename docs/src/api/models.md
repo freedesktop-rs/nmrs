@@ -554,7 +554,10 @@ pub enum VpnDetails {
 
 Full decoded saved profile from `list_saved_connections()`.
 
-Fields: `uuid`, `id`, `connection_type`, `interface_name`, `autoconnect`, `timestamp`, `settings`, `ipv4`, `ipv6`.
+Fields: `path`, `uuid`, `id`, `connection_type`, `interface_name`, `autoconnect`, `autoconnect_priority`, `timestamp_unix`, `permissions`, `unsaved`, `filename`, `summary`, `ipv4`, `ipv6`.
+
+`summary` is a `SettingsSummary`: a decoded summary of the settings specific to
+the profile's type, such as the SSID and security of a Wi-Fi profile.
 
 `ipv4` and `ipv6` are `Option<IpSettings<Ipv4Addr>>` / `Option<IpSettings<Ipv6Addr>>`:
 the profile's method, addresses, gateway, DNS servers, search domains, and routes,

@@ -121,6 +121,24 @@ nm.forget_bluetooth("My Phone").await?;
 
 If the device is currently connected, it will be disconnected first before the profile is deleted.
 
+## Editing a Saved Profile
+
+A saved Bluetooth profile loads as `BluetoothSettings`. Its `bluetooth` field has the device address and the network role, next to the `connection`, `ipv4`, and `ipv6` sections every profile has:
+
+```rust
+use nmrs::settings::BluetoothSettings;
+
+let nm = NetworkManager::new().await?;
+
+if let Some(uuid) = nm.get_saved_connection_uuid("My Phone").await? {
+    let mut phone: BluetoothSettings = nm.settings(&uuid).await?;
+    phone.connection.autoconnect = false;
+    nm.update_saved_connection(&uuid, phone.to_patch()?).await?;
+}
+```
+
+See [Typed, Editable Settings](./settings.md) for how saving works.
+
 ## Errors
 
 | Error | Meaning |

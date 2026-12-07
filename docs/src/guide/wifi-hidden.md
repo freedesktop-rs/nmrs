@@ -65,6 +65,10 @@ hidden flag. A later `WifiSecurity::Open` or empty-PSK request can reuse that
 profile even though the network does not appear in scan results. Explicit
 non-empty PSK or EAP credentials build a fresh profile instead.
 
+The flag is the `wifi.hidden` field of the profile's `WiFiSettings`, so it can
+be set on a profile that was saved without it. See
+[Typed, Editable Settings](./settings.md).
+
 ## Considerations
 
 - **Privacy:** Hidden networks are not truly hidden — the SSID is transmitted during the association process. They provide obscurity, not security.

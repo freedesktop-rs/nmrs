@@ -161,5 +161,6 @@ require typing `yes` before they update the saved profile.
 ## Next Steps
 
 - [Connection Profiles](./profiles.md) – the rest of the saved-connection API
+- [Settings Module](../api/settings.md) – the profile types and their sections
 - [Models Module](../api/models.md) – the read-only `SavedConnection` decode
 - [Error Handling](./error-handling.md) – handling connection errors

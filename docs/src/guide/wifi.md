@@ -277,6 +277,7 @@ nm.monitor_device_changes(|| {
 - [Hidden Networks](./wifi-hidden.md) - Connecting to hidden SSIDs
 - [Error Handling](./error-handling.md) - Comprehensive error guide
 - [Per-Device Scoping](./wifi-per-device.md) - Multi-radio, per-interface operations
+- [Typed, Editable Settings](./settings.md) - Edit a saved Wi-Fi profile as `WiFiSettings`
 
 ## Best Practices
 

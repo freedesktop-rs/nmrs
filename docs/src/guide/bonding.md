@@ -75,3 +75,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
+
+## Editing a saved bond
+
+A saved bond loads as `BondSettings`. Its `bond.options` field is the
+`bond.options` map, with the option names and values as strings.
+
+```rust,no_run
+use nmrs::NetworkManager;
+use nmrs::settings::BondSettings;
+
+#[tokio::main]
+async fn main() -> nmrs::Result<()> {
+    let nm = NetworkManager::new().await?;
+
+    if let Some(uuid) = nm.get_saved_connection_uuid("bond0").await? {
+        let mut bond: BondSettings = nm.settings(&uuid).await?;
+        bond.bond.options.insert("miimon".into(), "200".into());
+        nm.update_saved_connection(&uuid, bond.to_patch()?).await?;
+    }
+    Ok(())
+}
+```
+
+NetworkManager validates the options again when the change is saved, so an
+invalid one is an error from `update_saved_connection`. A port profile is an
+Ethernet profile, so it loads as `EthernetSettings`. See
+[Typed, Editable Settings](./settings.md) for how saving works.
