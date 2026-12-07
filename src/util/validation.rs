@@ -460,12 +460,18 @@ fn validate_cidr(cidr: &str) -> Result<(), ConnectionError> {
             ))
         })?;
 
-    let prefix_num = prefix.parse::<u8>().map_err(|_| {
-        ConnectionError::InvalidAddress(format!(
-            "Invalid prefix length '{}' in CIDR '{}'",
-            prefix, cidr
-        ))
-    })?;
+    // `u8::from_str` accepts leading '+' and leading zeros. A CIDR prefix
+    // is plain decimal digits, without a landing zero unless it's "0".
+    let prefix_num = Some(prefix)
+        .filter(|p| p.bytes().all(|b| b.is_ascii_digit()))
+        .filter(|p| *p == "0" || !p.starts_with('0'))
+        .and_then(|p| p.parse::<u8>().ok())
+        .ok_or_else(|| {
+            ConnectionError::InvalidAddress(format!(
+                "Invalid prefix length '{}' in CIDR '{}'",
+                prefix, cidr
+            ))
+        })?;
 
     let (family, max_prefix) = match parse_ip_address(address)? {
         IpAddr::V4(_) => ("IPv4", 32),
@@ -1351,6 +1357,14 @@ mod tests {
             ("10.0.0/24", "Invalid IP address '10.0.0'"),
             ("010.0.0.0/24", "Invalid IP address '010.0.0.0'"),
             ("+10.0.0.0/24", "Invalid IP address '+10.0.0.0'"),
+            (
+                "10.0.0.0/+24",
+                "Invalid prefix length '+24' in CIDR '10.0.0.0/+24'",
+            ),
+            (
+                "10.0.0.0/024",
+                "Invalid prefix length '024' in CIDR '10.0.0.0/024'",
+            ),
             (
                 "1.2.3.4/24/5",
                 "Invalid CIDR notation '1.2.3.4/24/5' (must be 'address/prefix')",
