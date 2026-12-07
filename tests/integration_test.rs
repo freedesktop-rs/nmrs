@@ -10,15 +10,20 @@ use futures::{FutureExt, StreamExt};
 use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretSetting};
 use nmrs::builders::{
     BondBuilder, BondMode, BondPortBuilder, BridgeBuilder, BridgePortBuilder, ConnectionBuilder,
-    IpConfig, WireGuardBuilder,
+    IpConfig, WireGuardBuilder, build_vlan_connection,
 };
 use nmrs::raw::zvariant::{OwnedObjectPath, OwnedValue, Str, Value};
-use nmrs::settings::{EthernetSettings, WireGuardSettings};
+use nmrs::settings::bridge::BridgeVlan;
+use nmrs::settings::{
+    BondSettings, BridgeSettings, EthernetSettings, TypedSettings, VlanSettings,
+    WireGuardPeerEntry, WireGuardSettings,
+};
 use nmrs::{
     ActiveConnection, ActiveConnectionState, ConnectByUuidConfig, ConnectType, ConnectionError,
-    DeviceState, GlobalDnsConfiguration, MonitorHandle, NetworkEvent, NetworkEventStream,
-    NetworkManager, SettingsChange, SettingsEventStream, SettingsPatch, SettingsSummary,
-    TimeoutConfig, WifiKeyMgmt, WifiScope, WifiSecurity, WireGuardPeer,
+    ConnectionOptions, DeviceState, GlobalDnsConfiguration, MonitorHandle, NetworkEvent,
+    NetworkEventStream, NetworkManager, SettingsChange, SettingsEventStream, SettingsPatch,
+    SettingsSummary, TimeoutConfig, VlanConfig, WifiKeyMgmt, WifiScope, WifiSecurity,
+    WireGuardPeer,
 };
 use serial_test::serial;
 use tokio::time::{sleep, timeout};
@@ -981,6 +986,183 @@ async fn networkmanager_settings_patch_removal() {
     finish_after_cleanup(outcome, cleanup_failures);
 }
 
+type RawProfile = HashMap<String, HashMap<String, OwnedValue>>;
+
+/// Fails unless `patch` would leave the profile as NetworkManager has it.
+fn assert_empty_patch(patch: &SettingsPatch) {
+    assert!(
+        patch.raw_overlay.is_none(),
+        "an untouched profile produced an overlay: {:?}",
+        patch.raw_overlay
+    );
+    assert!(
+        patch.remove.is_empty(),
+        "an untouched profile produced removals: {:?}",
+        patch.remove
+    );
+}
+
+/// Fails unless the keys in `edited` are the whole difference between two
+/// `GetSettings` results of one profile. Each of them has to differ, and no
+/// other key may differ, appear or disappear.
+fn assert_only_edited(before: &RawProfile, after: &RawProfile, edited: &[(&str, &str)]) {
+    for (section, key) in edited {
+        assert_ne!(
+            before.get(*section).and_then(|keys| keys.get(*key)),
+            after.get(*section).and_then(|keys| keys.get(*key)),
+            "the edit left {section}.{key} as it was"
+        );
+    }
+    for (section, keys) in before {
+        let saved = after
+            .get(section)
+            .unwrap_or_else(|| panic!("the edit removed the {section} section"));
+        for (key, value) in keys {
+            if !edited.contains(&(section.as_str(), key.as_str())) {
+                assert_eq!(
+                    saved.get(key),
+                    Some(value),
+                    "the edit changed {section}.{key}"
+                );
+            }
+        }
+    }
+    for (section, keys) in after {
+        for key in keys.keys() {
+            assert!(
+                edited.contains(&(section.as_str(), key.as_str()))
+                    || before
+                        .get(section)
+                        .is_some_and(|keys| keys.contains_key(key)),
+                "the edit added {section}.{key}"
+            );
+        }
+    }
+}
+
+/// Loads a saved profile as `T`, applies `edit` and saves the patch.
+///
+/// The profile has to give an empty patch as loaded and again once reloaded,
+/// and the save has to change the keys in `edited` and no others. Returns the
+/// profile as it was saved and as NetworkManager returned it afterwards.
+async fn typed_edit_round_trip<T: TypedSettings>(
+    nm: &NetworkManager,
+    uuid: &str,
+    edited: &[(&str, &str)],
+    edit: impl FnOnce(&mut T),
+) -> (T, T) {
+    let mut profile: T = bounded(
+        "load the profile as typed settings",
+        DBUS_TIMEOUT,
+        nm.settings(uuid),
+    )
+    .await
+    .expect("failed to load the profile as typed settings");
+    assert_empty_patch(
+        &profile
+            .to_patch()
+            .expect("failed to build a patch for the untouched profile"),
+    );
+    let before = bounded(
+        "load the raw profile before the edit",
+        DBUS_TIMEOUT,
+        nm.get_saved_connection_raw(uuid),
+    )
+    .await
+    .expect("failed to load the raw profile before the edit");
+
+    edit(&mut profile);
+    let patch = profile
+        .to_patch()
+        .expect("failed to build a patch for the edited profile");
+    bounded(
+        "save the edited profile",
+        DBUS_TIMEOUT,
+        nm.update_saved_connection(uuid, patch),
+    )
+    .await
+    .expect("failed to save the edited profile");
+
+    let after = bounded(
+        "load the raw profile after the edit",
+        DBUS_TIMEOUT,
+        nm.get_saved_connection_raw(uuid),
+    )
+    .await
+    .expect("failed to load the raw profile after the edit");
+    assert_only_edited(&before, &after, edited);
+
+    let reloaded: T = bounded(
+        "reload the edited profile as typed settings",
+        DBUS_TIMEOUT,
+        nm.settings(uuid),
+    )
+    .await
+    .expect("failed to reload the edited profile as typed settings");
+    assert_empty_patch(
+        &reloaded
+            .to_patch()
+            .expect("failed to build a patch for the reloaded profile"),
+    );
+    (profile, reloaded)
+}
+
+/// The private key and each peer's preshared key, by public key, that
+/// NetworkManager stores for the WireGuard profile at `path`. `GetSettings`
+/// leaves secrets out, so an edit that lost one would otherwise go unseen.
+async fn wireguard_secrets(
+    nm: &NetworkManager,
+    path: &OwnedObjectPath,
+) -> (Option<String>, HashMap<String, Option<String>>) {
+    let string_at = |keys: &HashMap<String, OwnedValue>, key: &str| {
+        keys.get(key).map(|value| {
+            String::try_from(value.try_clone().expect("clonable secret"))
+                .unwrap_or_else(|error| panic!("{key} must be a string: {error}"))
+        })
+    };
+
+    let secrets = bounded("read the stored WireGuard secrets", DBUS_TIMEOUT, async {
+        let profile = nmrs::raw::zbus::Proxy::new(
+            nm.dbus_connection(),
+            "org.freedesktop.NetworkManager",
+            path.clone(),
+            "org.freedesktop.NetworkManager.Settings.Connection",
+        )
+        .await
+        .expect("failed to create the saved-profile D-Bus proxy");
+        profile
+            .call_method("GetSecrets", &("wireguard",))
+            .await
+            .expect("GetSecrets failed for the WireGuard profile")
+            .body()
+            .deserialize::<RawProfile>()
+            .expect("NetworkManager returned a malformed GetSecrets reply")
+    })
+    .await;
+    let Some(section) = secrets.get("wireguard") else {
+        return (None, HashMap::new());
+    };
+
+    let peers = section
+        .get("peers")
+        .map(|value| {
+            Vec::<HashMap<String, OwnedValue>>::try_from(
+                value.try_clone().expect("clonable peer secrets"),
+            )
+            .expect("peer secrets must be an array of dictionaries")
+        })
+        .unwrap_or_default();
+    let preshared_keys = peers
+        .iter()
+        .map(|peer| {
+            let public_key =
+                string_at(peer, "public-key").expect("a peer's secrets name its public key");
+            (public_key, string_at(peer, "preshared-key"))
+        })
+        .collect();
+    (string_at(section, "private-key"), preshared_keys)
+}
+
 /// Loads a saved profile as typed settings, edits it, saves the patch, and
 /// reads the profile back.
 ///
@@ -1041,18 +1223,10 @@ async fn networkmanager_typed_settings_edit_round_trip() {
         assert_eq!(ipv4.gateway.as_deref(), Some("192.0.2.1"));
         assert_eq!(ipv4.dns_data, ["192.0.2.53"]);
 
-        let untouched = wired
-            .to_patch()
-            .expect("failed to build a patch for the untouched profile");
-        assert!(
-            untouched.raw_overlay.is_none(),
-            "an untouched profile produced an overlay: {:?}",
-            untouched.raw_overlay
-        );
-        assert!(
-            untouched.remove.is_empty(),
-            "an untouched profile produced removals: {:?}",
-            untouched.remove
+        assert_empty_patch(
+            &wired
+                .to_patch()
+                .expect("failed to build a patch for the untouched profile"),
         );
 
         let before = bounded(
@@ -1124,31 +1298,7 @@ async fn networkmanager_typed_settings_edit_round_trip() {
         )
         .await
         .expect("failed to load the raw profile after the edit");
-        for (section, keys) in &before {
-            let saved = after
-                .get(section)
-                .unwrap_or_else(|| panic!("the edit removed the {section} section"));
-            for (key, value) in keys {
-                if !EDITED.contains(&(section.as_str(), key.as_str())) {
-                    assert_eq!(
-                        saved.get(key),
-                        Some(value),
-                        "the edit changed {section}.{key}"
-                    );
-                }
-            }
-        }
-        for (section, keys) in &after {
-            for key in keys.keys() {
-                assert!(
-                    EDITED.contains(&(section.as_str(), key.as_str()))
-                        || before
-                            .get(section)
-                            .is_some_and(|keys| keys.contains_key(key)),
-                    "the edit added {section}.{key}"
-                );
-            }
-        }
+        assert_only_edited(&before, &after, &EDITED);
 
         let ipv4 = edited.ipv4.as_mut().expect("expected an ipv4 section");
         ipv4.method = nmrs::models::IpMethod::Auto;
@@ -1193,6 +1343,306 @@ async fn networkmanager_typed_settings_edit_round_trip() {
     .await;
 
     let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// A WireGuard profile loads as [`WireGuardSettings`] from what the daemon
+/// returns, and an edit that rewrites the peer list saves without touching
+/// the rest of the profile. The private key and the preshared key are not
+/// part of what was loaded, and have to be stored still.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_wireguard_settings_round_trip() {
+    const PRIVATE_KEY: &str = "YBk6X3pP8KjKz7+HFWzVHNqL3qTZq8hX9VxFQJ4zVmM=";
+    const PRESHARED_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    const FIRST_PEER: &str = "HIgo9xNzJMWLKAShlKl6/bUT1VI9Q0SDBXGtLXkPFXc=";
+    const SECOND_PEER: &str = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=";
+    const EDITED: [(&str, &str); 3] = [
+        ("wireguard", "listen-port"),
+        ("wireguard", "peer-routes"),
+        ("wireguard", "peers"),
+    ];
+
+    let nm = network_manager().await;
+    let id = format!("nmrs-typed-wg-{}", Uuid::new_v4());
+    let uuid = Uuid::new_v4();
+    let uuid_string = uuid.to_string();
+    let outcome = AssertUnwindSafe(async {
+        let settings = WireGuardBuilder::new(&id)
+            .private_key(PRIVATE_KEY)
+            .address("10.206.0.2/24")
+            .add_peer(
+                WireGuardPeer::new(FIRST_PEER, "192.0.2.1:51820", vec!["10.207.0.0/16".into()])
+                    .with_preshared_key(PRESHARED_KEY),
+            )
+            .mtu(1380)
+            .uuid(uuid)
+            .autoconnect(false)
+            .build()
+            .expect("the typed settings WireGuard profile must be valid");
+        let path = bounded(
+            "add the typed settings WireGuard profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the typed settings WireGuard profile");
+
+        let (private_key, preshared_keys) = wireguard_secrets(&nm, &path).await;
+        assert_eq!(private_key.as_deref(), Some(PRIVATE_KEY));
+        assert_eq!(
+            preshared_keys.get(FIRST_PEER),
+            Some(&Some(PRESHARED_KEY.to_string()))
+        );
+
+        let (saved, reloaded) = typed_edit_round_trip(
+            &nm,
+            &uuid_string,
+            &EDITED,
+            |profile: &mut WireGuardSettings| {
+                assert_eq!(profile.connection.uuid, uuid);
+                assert_eq!(profile.wireguard.mtu, 1380);
+                assert_eq!(profile.wireguard.private_key, None);
+                assert_eq!(profile.wireguard.peers.len(), 1);
+                let peer = &mut profile.wireguard.peers[0];
+                assert_eq!(peer.public_key, FIRST_PEER);
+                assert_eq!(peer.endpoint.as_deref(), Some("192.0.2.1:51820"));
+                assert_eq!(peer.allowed_ips, ["10.207.0.0/16"]);
+                assert_eq!(peer.preshared_key, None);
+
+                peer.persistent_keepalive = Some(25);
+                let mut second = WireGuardPeerEntry::new(SECOND_PEER);
+                second.allowed_ips = vec!["10.208.0.0/16".into()];
+                profile.wireguard.peers.push(second);
+                profile.wireguard.listen_port = 51821;
+                profile.wireguard.peer_routes = false;
+            },
+        )
+        .await;
+        assert_eq!(reloaded.wireguard.peers, saved.wireguard.peers);
+        assert_eq!(reloaded.wireguard.peers.len(), 2);
+        assert_eq!(reloaded.wireguard.peers[0].persistent_keepalive, Some(25));
+        assert_eq!(reloaded.wireguard.listen_port, 51821);
+        assert!(!reloaded.wireguard.peer_routes);
+        assert_eq!(reloaded.wireguard.mtu, 1380);
+
+        let (private_key, preshared_keys) = wireguard_secrets(&nm, &path).await;
+        assert_eq!(
+            private_key.as_deref(),
+            Some(PRIVATE_KEY),
+            "the edit lost the private key"
+        );
+        assert_eq!(
+            preshared_keys.get(FIRST_PEER),
+            Some(&Some(PRESHARED_KEY.to_string())),
+            "rewriting the peer list lost the preshared key"
+        );
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// A bridge profile loads as [`BridgeSettings`] from what the daemon returns,
+/// and an edit that sets options, clears one and adds a VLAN range saves
+/// without touching the rest of the profile.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_bridge_settings_round_trip() {
+    const EDITED: [(&str, &str); 4] = [
+        ("bridge", "stp"),
+        ("bridge", "ageing-time"),
+        ("bridge", "priority"),
+        ("bridge", "vlans"),
+    ];
+
+    let nm = network_manager().await;
+    let uuid = Uuid::new_v4();
+    let uuid_string = uuid.to_string();
+    let outcome = AssertUnwindSafe(async {
+        let settings = BridgeBuilder::new("nmrs-tbr0")
+            .priority(4096)
+            .forward_delay(4)
+            .uuid(uuid)
+            .autoconnect(false)
+            .build()
+            .expect("valid bridge");
+        bounded(
+            "add the typed settings bridge profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the typed settings bridge profile");
+
+        let (_, reloaded) = typed_edit_round_trip(
+            &nm,
+            &uuid_string,
+            &EDITED,
+            |profile: &mut BridgeSettings| {
+                assert_eq!(profile.connection.uuid, uuid);
+                assert_eq!(
+                    profile.connection.interface_name.as_deref(),
+                    Some("nmrs-tbr0")
+                );
+                assert_eq!(profile.bridge.priority, Some(4096));
+                assert_eq!(profile.bridge.forward_delay, Some(4));
+                assert!(profile.bridge.vlans.is_empty());
+
+                profile.bridge.stp = Some(false);
+                profile.bridge.ageing_time = Some(600);
+                profile.bridge.priority = None;
+                profile.bridge.vlans = vec![BridgeVlan::new(100, 200)];
+            },
+        )
+        .await;
+        assert_eq!(reloaded.bridge.stp, Some(false));
+        assert_eq!(reloaded.bridge.ageing_time, Some(600));
+        assert_eq!(reloaded.bridge.priority, None);
+        assert_eq!(reloaded.bridge.vlans, [BridgeVlan::new(100, 200)]);
+        assert_eq!(reloaded.bridge.forward_delay, Some(4));
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// A bond profile loads as [`BondSettings`] from what the daemon returns, and
+/// an edit to its options saves without touching the rest of the profile.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_bond_settings_round_trip() {
+    let option = |profile: &BondSettings, name: &str| profile.bond.options.get(name).cloned();
+
+    let nm = network_manager().await;
+    let uuid = Uuid::new_v4();
+    let uuid_string = uuid.to_string();
+    let outcome = AssertUnwindSafe(async {
+        let settings = BondBuilder::new("nmrs-tbond0")
+            .mode(BondMode::ActiveBackup)
+            .miimon(100)
+            .uuid(uuid)
+            .autoconnect(false)
+            .build()
+            .expect("valid bond");
+        bounded(
+            "add the typed settings bond profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the typed settings bond profile");
+
+        let (saved, reloaded) = typed_edit_round_trip(
+            &nm,
+            &uuid_string,
+            &[("bond", "options")],
+            |profile: &mut BondSettings| {
+                assert_eq!(profile.connection.uuid, uuid);
+                assert_eq!(
+                    profile.connection.interface_name.as_deref(),
+                    Some("nmrs-tbond0")
+                );
+                assert_eq!(option(profile, "mode").as_deref(), Some("active-backup"));
+                assert_eq!(option(profile, "miimon").as_deref(), Some("100"));
+
+                let options = &mut profile.bond.options;
+                options.insert("miimon".into(), "200".into());
+                options.insert("updelay".into(), "400".into());
+            },
+        )
+        .await;
+        assert_eq!(reloaded.bond.options, saved.bond.options);
+        assert_eq!(option(&reloaded, "mode").as_deref(), Some("active-backup"));
+        assert_eq!(option(&reloaded, "miimon").as_deref(), Some("200"));
+        assert_eq!(option(&reloaded, "updelay").as_deref(), Some("400"));
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// A VLAN profile loads as [`VlanSettings`] from what the daemon returns, and
+/// an edit to its `vlan` and `802-3-ethernet` sections saves without touching
+/// the rest of the profile.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_vlan_settings_round_trip() {
+    const EDITED: [(&str, &str); 4] = [
+        ("vlan", "id"),
+        ("vlan", "flags"),
+        ("vlan", "egress-priority-map"),
+        ("802-3-ethernet", "mtu"),
+    ];
+    // Reorder headers and GVRP.
+    const FLAGS: u32 = 0x1 | 0x2;
+
+    let nm = network_manager().await;
+    let id = format!("nmrs-typed-vlan-{}", Uuid::new_v4());
+    let config = VlanConfig::new("nmrs-vp0", 100)
+        .with_connection_name(&id)
+        .with_mtu(1400);
+    let settings = build_vlan_connection(&config, &ConnectionOptions::new(false))
+        .expect("the typed settings VLAN profile must be valid");
+    let uuid =
+        String::try_from(settings["connection"]["uuid"].clone()).expect("builder uuid is a string");
+    let outcome = AssertUnwindSafe(async {
+        bounded(
+            "add the typed settings VLAN profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the typed settings VLAN profile");
+
+        let (_, reloaded) =
+            typed_edit_round_trip(&nm, &uuid, &EDITED, |profile: &mut VlanSettings| {
+                assert_eq!(profile.connection.id, id);
+                assert_eq!(profile.vlan.parent.as_deref(), Some("nmrs-vp0"));
+                assert_eq!(profile.vlan.id, 100);
+                assert_eq!(profile.vlan.egress_priority_map, None);
+                let ethernet = profile
+                    .ethernet
+                    .as_mut()
+                    .expect("expected an 802-3-ethernet section");
+                assert_eq!(ethernet.mtu, 1400);
+
+                ethernet.mtu = 1300;
+                profile.vlan.id = 200;
+                profile.vlan.flags = Some(FLAGS);
+                profile.vlan.egress_priority_map = Some(vec!["3:5".into()]);
+            })
+            .await;
+        assert_eq!(reloaded.vlan.id, 200);
+        assert_eq!(reloaded.vlan.flags, Some(FLAGS));
+        assert_eq!(
+            reloaded.vlan.egress_priority_map.as_deref(),
+            Some(["3:5".to_string()].as_slice())
+        );
+        assert_eq!(reloaded.vlan.parent.as_deref(), Some("nmrs-vp0"));
+        assert_eq!(
+            reloaded
+                .ethernet
+                .as_ref()
+                .expect("expected an 802-3-ethernet section")
+                .mtu,
+            1300
+        );
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid).await;
     finish_after_cleanup(outcome, cleanup_failures);
 }
 
