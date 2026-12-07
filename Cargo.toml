@@ -95,4 +95,5 @@ path = "examples/settings_edit_ethernet_settings.rs"
 
 [dev-dependencies]
 serial_test = "4.0.1"
+tokio = { version = "1.54.0", features = ["test-util"] }
 zbus = { version = "5.16.0", features = ["p2p"] }
