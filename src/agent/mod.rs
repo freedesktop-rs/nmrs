@@ -60,7 +60,11 @@
 //!
 //! If NetworkManager restarts while the agent is running, call
 //! [`SecretAgentHandle::reregister()`](crate::agent::SecretAgentHandle::reregister)
-//! after detecting that NetworkManager is available again.
+//! after detecting that NetworkManager is available again, or build the agent
+//! with
+//! [`with_auto_reregister(true)`](crate::agent::SecretAgentBuilder::with_auto_reregister)
+//! and follow
+//! [`SecretAgentHandle::registration_events()`](crate::agent::SecretAgentHandle::registration_events).
 //!
 //! # Example
 //!

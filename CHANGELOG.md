@@ -40,6 +40,10 @@ All notable changes to the `nmrs` crate will be documented in this file.
   ([#604](https://github.com/freedesktop-rs/nmrs/pull/604))
 - `NetworkManager::list_bond_devices` and `BondDevice`: active bonds with their
   state, carrier, and port interfaces. ([#638](https://github.com/freedesktop-rs/nmrs/pull/638))
+- `SecretAgentBuilder::with_auto_reregister`: opt-in re-registration of the
+  secret agent whenever NetworkManager's D-Bus name gets a new owner, retried
+  with capped backoff.
+  ([#656](https://github.com/freedesktop-rs/nmrs/pull/656))
 
 ### Changed
 
