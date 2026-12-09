@@ -18,6 +18,7 @@ readonly wpa_supplicant_log="${runtime_dir}/wpa_supplicant.log"
 readonly hostapd_config="${runtime_dir}/hostapd.conf"
 readonly sae_hostapd_config="${runtime_dir}/sae-hostapd.conf"
 readonly networkmanager_config="${runtime_dir}/NetworkManager.conf"
+readonly networkmanager_pid_file="${runtime_dir}/networkmanager.pid"
 readonly dnsmasq_leases="${runtime_dir}/dnsmasq.leases"
 readonly sae_dnsmasq_leases="${runtime_dir}/sae-dnsmasq.leases"
 readonly wired_dnsmasq_leases="${runtime_dir}/wired-dnsmasq.leases"
@@ -63,6 +64,10 @@ stop_process() {
 cleanup() {
     local exit_code=$?
 
+    # The restart test replaces the NetworkManager this script started.
+    if [[ -s "${networkmanager_pid_file}" ]]; then
+        networkmanager_pid="$(<"${networkmanager_pid_file}")"
+    fi
     stop_process "${networkmanager_pid}"
     stop_process "${wpa_supplicant_pid}"
     stop_process "${dnsmasq_pid}"
@@ -507,6 +512,17 @@ setup_bond_port() {
     wait_for_managed_device "${bond_port_interface}" ethernet
 }
 
+# Runs last: restarting NetworkManager would disturb any test after it.
+run_networkmanager_restart_tests() {
+    NMRS_REQUIRE_NETWORKMANAGER_RESTART=1 \
+        NMRS_RESTART_NETWORKMANAGER="${script_dir}/restart-networkmanager.sh" \
+        NMRS_NETWORKMANAGER_PID_FILE="${networkmanager_pid_file}" \
+        NMRS_NETWORKMANAGER_CONFIG="${networkmanager_config}" \
+        NMRS_NETWORKMANAGER_LOG="${networkmanager_log}" \
+        cargo test --locked --test integration_test --all-features \
+        nm_restart_ -- --ignored --test-threads=1
+}
+
 wait_for_managed_device() {
     local interface="$1" device_type="$2" device_state=""
 
@@ -575,6 +591,7 @@ else
     NetworkManager --no-daemon --log-level=INFO >"${networkmanager_log}" 2>&1 &
 fi
 networkmanager_pid=$!
+printf '%s\n' "${networkmanager_pid}" >"${networkmanager_pid_file}"
 
 for _ in $(seq 1 30); do
     if nmcli --terse --fields RUNNING general 2>/dev/null | grep --quiet '^running$'; then
@@ -648,6 +665,7 @@ case "${mode}" in
         setup_bond_port
         cargo test --locked --test integration_test --all-features \
             bond_device_ -- --ignored --test-threads=1
+        run_networkmanager_restart_tests
         ;;
     integration)
         cargo test --locked --test integration_test --all-features \
@@ -657,6 +675,7 @@ case "${mode}" in
         setup_bond_port
         cargo test --locked --test integration_test --all-features \
             bond_device_ -- --ignored --test-threads=1
+        run_networkmanager_restart_tests
         ;;
     wifi-integration)
         cargo test --locked --test integration_test --all-features \
