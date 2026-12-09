@@ -12,11 +12,17 @@ readonly log="${NMRS_NETWORKMANAGER_LOG:?}"
 pid="$(<"${pid_file}")"
 kill "${pid}"
 
-# The harness reaps its own child late, so a stopped daemon can linger as a
-# zombie.
-while [[ -e "/proc/${pid}" && "$(cut -d' ' -f3 "/proc/${pid}/stat" 2>/dev/null)" != Z ]]; do
-    sleep 0.1
+for _ in $(seq 1 30); do
+    if ! kill -0 "${pid}" 2>/dev/null; then
+        break
+    fi
+    sleep 1
 done
+
+if kill -0 "${pid}" 2>/dev/null; then
+    echo "NetworkManager did not exit for the restart" >&2
+    exit 1
+fi
 
 NetworkManager \
     --config="${config}" \
