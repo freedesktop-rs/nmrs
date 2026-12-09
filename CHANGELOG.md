@@ -42,7 +42,8 @@ All notable changes to the `nmrs` crate will be documented in this file.
   state, carrier, and port interfaces. ([#638](https://github.com/freedesktop-rs/nmrs/pull/638))
 - `SecretAgentBuilder::with_auto_reregister`: opt-in re-registration of the
   secret agent whenever NetworkManager's D-Bus name gets a new owner, retried
-  with capped backoff.
+  with capped backoff. `SecretAgentHandle::registration_events` reports each
+  attempt as a `SecretRegistrationEvent`.
   ([#656](https://github.com/freedesktop-rs/nmrs/pull/656))
 
 ### Changed
