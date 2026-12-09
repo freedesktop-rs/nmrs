@@ -6,7 +6,7 @@ use std::time::Duration;
 use futures::channel::{mpsc, oneshot};
 use futures::future::{self, Either};
 use futures::{Stream, StreamExt};
-use log::debug;
+use log::{debug, warn};
 use zbus::Connection;
 
 use crate::ConnectionError;
@@ -119,7 +119,7 @@ where
                 return true;
             }
             Err(error) => {
-                debug!("Secret agent re-registration failed, retrying in {delay:?}: {error}");
+                warn!("Secret agent re-registration failed, retrying in {delay:?}: {error}");
                 let _ = events.unbounded_send(SecretRegistrationEvent::Failed { error });
             }
         }
