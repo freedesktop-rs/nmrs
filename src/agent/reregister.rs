@@ -23,8 +23,15 @@ const REREGISTER_MAX_BACKOFF: Duration = Duration::from_secs(60);
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum SecretRegistrationEvent {
+    /// The agent is registered with the NetworkManager instance that just
+    /// started.
     Reregistered,
-    Failed { error: ConnectionError },
+    /// An attempt failed. Another follows after a backoff, or as soon as
+    /// NetworkManager's bus name gets a new owner.
+    Failed {
+        /// Why NetworkManager did not accept the registration.
+        error: ConnectionError,
+    },
 }
 
 /// Subscribes to owner changes of NetworkManager's bus name. Each item is
