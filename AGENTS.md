@@ -51,12 +51,13 @@ cargo +<rust-version> check --locked
 Unit and doc tests never touch NetworkManager. Integration tests are
 `#[ignore]` and opt in through capability variables
 (`NMRS_REQUIRE_NETWORKMANAGER`, `NMRS_REQUIRE_WIRED`, `NMRS_REQUIRE_BOND`,
-`NMRS_REQUIRE_WIFI`, `NMRS_REQUIRE_WIFI_SAE`). Once a capability is set, a missing daemon,
-device, or access point fails the test; it never skips. Do not add tests
+`NMRS_REQUIRE_WIFI`, `NMRS_REQUIRE_WIFI_SAE`,
+`NMRS_REQUIRE_NETWORKMANAGER_RESTART`). Once a capability is set, a missing
+daemon, device, or access point fails the test; it never skips. Do not add tests
 that return success when the thing they need is absent.
 
 ```bash
-docker compose run --build --rm test-integration        # private D-Bus + NM, veth DHCP, WireGuard, bond, secret agent
+docker compose run --build --rm test-integration        # private D-Bus + NM, veth DHCP, WireGuard, bond, secret agent, NM restart
 sudo modprobe mac80211_hwsim radios=3
 docker compose run --build --rm test-wifi-integration   # WPA2 AP, SAE-only AP, one client radio
 sudo modprobe -r mac80211_hwsim
