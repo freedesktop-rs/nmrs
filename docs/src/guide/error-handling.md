@@ -95,8 +95,12 @@ most commonly handled variants by category.
 For applet-style GUI code, register one secret agent during startup and keep
 the returned `SecretAgentHandle` alive for the application lifetime. If
 NetworkManager restarts, call `SecretAgentHandle::reregister()` after it is
-available again. Dropping or unregistering the handle stops credential prompts
-from reaching the app.
+available again, or build the agent with
+`SecretAgentBuilder::with_auto_reregister(true)` to have it re-register on its
+own. Failed attempts arrive as `SecretRegistrationEvent::Failed { error }` on
+`SecretAgentHandle::registration_events()` and are retried with backoff.
+Dropping or unregistering the handle stops credential prompts from reaching the
+app.
 
 ### Low-Level Errors
 

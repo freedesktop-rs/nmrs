@@ -99,7 +99,8 @@ with `forget()`.
 If a saved profile is missing or has stale secrets, NetworkManager may ask a
 registered secret agent for credentials during activation. GUI apps should
 register one long-lived agent at startup, keep the returned handle alive for
-the process lifetime, and re-register after NetworkManager restarts:
+the process lifetime, and re-register after NetworkManager restarts.
+`with_auto_reregister(true)` does the re-registering for you:
 
 ```rust
 use futures::StreamExt;
@@ -107,6 +108,7 @@ use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretSetting};
 
 let (handle, mut requests) = SecretAgent::builder()
     .with_identifier("com.system76.CosmicAppletNetwork")
+    .with_auto_reregister(true)
     .register()
     .await?;
 
@@ -129,8 +131,10 @@ tokio::spawn(async move {
     }
 });
 
-// Keep `handle` alive while the applet is running.
-// Call `handle.reregister().await?` after NetworkManager restarts.
+// Keep `handle` alive while the applet is running. It re-registers after
+// NetworkManager restarts and reports each attempt through
+// `handle.registration_events()`. Without `with_auto_reregister`, call
+// `handle.reregister().await?` after NetworkManager restarts.
 ```
 
 ## Forgetting (Deleting) Connections

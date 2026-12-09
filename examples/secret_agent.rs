@@ -19,12 +19,13 @@ use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretSetting};
 async fn main() -> nmrs::Result<()> {
     let (handle, mut requests) = SecretAgent::builder()
         .with_identifier("com.system76.nmrs.example.secret_agent")
+        .with_auto_reregister(true)
         .register()
         .await?;
 
     println!("Secret agent registered. Waiting for requests…");
     println!("Keep this process running while NetworkManager may need secrets.");
-    println!("After a NetworkManager restart, call SecretAgentHandle::reregister().\n");
+    println!("The agent re-registers on its own after a NetworkManager restart.\n");
 
     while let Some(req) = requests.next().await {
         println!("── Secret request ──");
