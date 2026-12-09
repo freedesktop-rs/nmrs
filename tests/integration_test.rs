@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures::{FutureExt, StreamExt};
-use nmrs::agent::{SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretSetting};
+use nmrs::agent::{
+    SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretRegistrationEvent, SecretSetting,
+};
 use nmrs::builders::{
     BondBuilder, BondMode, BondPortBuilder, BridgeBuilder, BridgePortBuilder, ConnectionBuilder,
     IpConfig, WireGuardBuilder,
@@ -27,6 +29,7 @@ use uuid::Uuid;
 const DBUS_TIMEOUT: Duration = Duration::from_secs(10);
 const EVENT_TIMEOUT: Duration = Duration::from_secs(10);
 const WIFI_TIMEOUT: Duration = Duration::from_secs(50);
+const RESTART_TIMEOUT: Duration = Duration::from_secs(40);
 
 fn required_env(name: &str) -> String {
     match std::env::var(name) {
@@ -1870,6 +1873,94 @@ async fn networkmanager_secret_agent_registration_lifecycle() {
     {
         cleanup_failures.push(failure);
     }
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// Restarts NetworkManager under an agent built with `with_auto_reregister`
+/// and checks the new daemon holds the agent's registration.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER_RESTART=1 and the isolated harness's restart command"]
+async fn nm_restart_reregisters_secret_agent() {
+    required_capability("NMRS_REQUIRE_NETWORKMANAGER");
+    required_capability("NMRS_REQUIRE_NETWORKMANAGER_RESTART");
+    let restart = required_env("NMRS_RESTART_NETWORKMANAGER");
+
+    let identifier = format!(
+        "com.nmrs.integration.RestartAgent{}",
+        Uuid::new_v4().simple()
+    );
+    let (mut handle, _requests) = bounded(
+        "register a secret agent that re-registers on its own",
+        DBUS_TIMEOUT,
+        SecretAgent::builder()
+            .with_identifier(&identifier)
+            .with_auto_reregister(true)
+            .register(),
+    )
+    .await
+    .expect("failed to register the secret agent");
+
+    let outcome = AssertUnwindSafe(async {
+        let status = bounded(
+            "restart NetworkManager",
+            RESTART_TIMEOUT,
+            tokio::process::Command::new(&restart).status(),
+        )
+        .await
+        .expect("failed to run the NetworkManager restart command");
+        assert!(status.success(), "NetworkManager restart failed: {status}");
+
+        // The new daemon can own its bus name before it serves AgentManager,
+        // so early attempts may fail and be retried.
+        bounded(
+            "wait for the agent to re-register",
+            RESTART_TIMEOUT,
+            async {
+                loop {
+                    match handle.registration_events().next().await {
+                        Some(SecretRegistrationEvent::Reregistered) => break,
+                        Some(SecretRegistrationEvent::Failed { error }) => {
+                            eprintln!("re-registration attempt failed: {error}");
+                        }
+                        Some(event) => panic!("unexpected registration event {event:?}"),
+                        None => panic!("registration event stream closed"),
+                    }
+                }
+            },
+        )
+        .await;
+
+        let duplicate_error = match bounded(
+            "register the same identifier with the restarted NetworkManager",
+            DBUS_TIMEOUT,
+            SecretAgent::builder()
+                .with_identifier(&identifier)
+                .register(),
+        )
+        .await
+        {
+            Err(error) => error,
+            Ok((duplicate, _duplicate_requests)) => {
+                bounded(
+                    "unregister unexpectedly accepted duplicate agent",
+                    DBUS_TIMEOUT,
+                    duplicate.unregister(),
+                )
+                .await
+                .expect("failed to clean up unexpectedly accepted duplicate agent");
+                panic!("the restarted NetworkManager does not hold agent {identifier:?}");
+            }
+        };
+        assert!(
+            matches!(duplicate_error, ConnectionError::AgentAlreadyRegistered),
+            "expected AgentAlreadyRegistered from the restarted NetworkManager, got {duplicate_error:?}"
+        );
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_secret_agent(handle).await.into_iter().collect();
     finish_after_cleanup(outcome, cleanup_failures);
 }
 
