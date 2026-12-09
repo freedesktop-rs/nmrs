@@ -123,6 +123,17 @@ docker compose run --build --rm test-wifi-integration
 sudo modprobe -r mac80211_hwsim
 ```
 
+### `ci/restart-networkmanager.sh`
+
+Restarts the harness's NetworkManager for the secret agent re-registration
+test, which `run-networkmanager-tests.sh` runs last in the `all` and
+`integration` modes so the restart cannot disturb other tests. It stops the
+daemon, starts it again with the same configuration, and gives up if either
+step takes more than 30 tries. The harness hands it to the test through
+`NMRS_RESTART_NETWORKMANAGER`, with the paths it reads in
+`NMRS_NETWORKMANAGER_PID_FILE`, `NMRS_NETWORKMANAGER_CONFIG`, and
+`NMRS_NETWORKMANAGER_LOG`.
+
 ### `ci/dbus-system.conf`
 
 D-Bus system bus configuration for the harness. It listens on a container-local
