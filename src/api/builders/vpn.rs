@@ -232,9 +232,10 @@ pub fn build_openvpn_connection(
         vpn_data.push((key.into(), value.into()));
     }
 
-    // TLS hardening options
+    // TLS hardening options. NetworkManager-openvpn names the `--tls-auth` key
+    // file `ta`; it has no `tls-auth` key and rejects one at activation.
     if let Some(ref key) = config.tls_auth_key {
-        vpn_data.push(("tls-auth".into(), key.clone()));
+        vpn_data.push(("ta".into(), key.clone()));
         push_opt_display(&mut vpn_data, "ta-dir", config.tls_auth_direction);
     }
     push_opt_str(&mut vpn_data, "tls-crypt", config.tls_crypt.as_ref());
@@ -1170,13 +1171,15 @@ mod tests {
         let opts = create_test_options();
         let settings = build_openvpn_connection(&config, &opts).unwrap();
         assert_eq!(
-            get_vpn_data_value(&settings, "tls-auth").as_deref(),
+            get_vpn_data_value(&settings, "ta").as_deref(),
             Some("/etc/openvpn/ta.key")
         );
         assert_eq!(
             get_vpn_data_value(&settings, "ta-dir").as_deref(),
             Some("1")
         );
+        // NetworkManager-openvpn rejects `tls-auth` as an unknown property.
+        assert!(get_vpn_data_value(&settings, "tls-auth").is_none());
     }
 
     #[test]
@@ -1185,10 +1188,11 @@ mod tests {
         let opts = create_test_options();
         let settings = build_openvpn_connection(&config, &opts).unwrap();
         assert_eq!(
-            get_vpn_data_value(&settings, "tls-auth").as_deref(),
+            get_vpn_data_value(&settings, "ta").as_deref(),
             Some("/etc/openvpn/ta.key")
         );
         assert!(get_vpn_data_value(&settings, "ta-dir").is_none());
+        assert!(get_vpn_data_value(&settings, "tls-auth").is_none());
     }
 
     #[test]
@@ -1310,7 +1314,7 @@ mod tests {
         let config = create_openvpn_config();
         let opts = create_test_options();
         let settings = build_openvpn_connection(&config, &opts).unwrap();
-        assert!(get_vpn_data_value(&settings, "tls-auth").is_none());
+        assert!(get_vpn_data_value(&settings, "ta").is_none());
         assert!(get_vpn_data_value(&settings, "ta-dir").is_none());
         assert!(get_vpn_data_value(&settings, "tls-crypt").is_none());
         assert!(get_vpn_data_value(&settings, "tls-crypt-v2").is_none());
