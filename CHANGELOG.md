@@ -67,6 +67,12 @@ All notable changes to the `nmrs` crate will be documented in this file.
   zeros or a `+` sign, such as `01.02.03.04`. Addresses and CIDRs are now parsed
   with `std::net`, matching `WireGuardBuilder`.
   ([#651](https://github.com/freedesktop-rs/nmrs/pull/651))
+- An OpenVPN profile with a TLS-auth key failed to activate with
+  `property "tls-auth" invalid or not supported`. The key file is now written
+  to `vpn.data` as `ta`, the name NetworkManager-openvpn accepts. A profile
+  saved by an earlier release keeps the rejected key and has to be imported
+  again.
+  ([#658](https://github.com/freedesktop-rs/nmrs/pull/658))
 
 ## [3.5.13] - 2026-11-18
 ### Added
