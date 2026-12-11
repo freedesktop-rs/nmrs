@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use futures::{FutureExt, StreamExt};
 use nmrs::agent::{
-    SecretAgent, SecretAgentFlags, SecretAgentHandle, SecretRegistrationEvent, SecretSetting,
+    SecretAgent, SecretAgentEvent, SecretAgentFlags, SecretAgentHandle, SecretRegistrationEvent,
+    SecretSetting,
 };
 use nmrs::builders::{
     BondBuilder, BondMode, BondPortBuilder, BridgeBuilder, BridgePortBuilder, ConnectionBuilder,
@@ -2376,13 +2377,17 @@ async fn nm_restart_reregisters_secret_agent() {
             RESTART_TIMEOUT,
             async {
                 loop {
-                    match handle.registration_events().next().await {
-                        Some(SecretRegistrationEvent::Reregistered) => break,
-                        Some(SecretRegistrationEvent::Failed { error }) => {
+                    match handle.next_event().await {
+                        Some(SecretAgentEvent::Registration(
+                            SecretRegistrationEvent::Reregistered,
+                        )) => break,
+                        Some(SecretAgentEvent::Registration(
+                            SecretRegistrationEvent::Failed { error },
+                        )) => {
                             eprintln!("re-registration attempt failed: {error}");
                         }
-                        Some(event) => panic!("unexpected registration event {event:?}"),
-                        None => panic!("registration event stream closed"),
+                        Some(event) => panic!("unexpected secret agent event {event:?}"),
+                        None => panic!("secret agent event streams ended"),
                     }
                 }
             },
