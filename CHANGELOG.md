@@ -48,7 +48,7 @@ All notable changes to the `nmrs` crate will be documented in this file.
 - `SecretAgentHandle::next_event` and `SecretAgentEvent`: the next event from
   the cancellation, store, or re-registration stream, so all three can be
   awaited in one `select!` arm next to the request stream.
-  ([#TODO](https://github.com/freedesktop-rs/nmrs/pull/TODO))
+  ([#664](https://github.com/freedesktop-rs/nmrs/pull/664))
 
 ### Changed
 
