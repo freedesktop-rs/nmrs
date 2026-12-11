@@ -728,6 +728,150 @@ mod tests {
         assert_eq!(exported_nodes(&peer).await, Vec::<String>::new());
     }
 
+    struct EventSenders {
+        cancellations: mpsc::UnboundedSender<CancelReason>,
+        store_events: mpsc::UnboundedSender<SecretStoreEvent>,
+        registration_events: mpsc::UnboundedSender<SecretRegistrationEvent>,
+    }
+
+    /// A handle whose cancellation, store, and re-registration streams are fed
+    /// by the returned senders instead of NetworkManager.
+    fn handle_with_event_senders(conn: &Connection) -> (SecretAgentHandle, EventSenders) {
+        let (cancellations, cancel_rx) = mpsc::unbounded();
+        let (store_events, store_rx) = mpsc::unbounded();
+        let (registration_events, registration_rx) = mpsc::unbounded();
+        let handle = SecretAgentHandle {
+            conn: conn.clone(),
+            identifier: DEFAULT_IDENTIFIER.to_owned(),
+            capabilities: SecretAgentCapabilities::VPN_HINTS,
+            object_path: DEFAULT_OBJECT_PATH.to_owned(),
+            cancel_rx,
+            store_rx,
+            registration_rx,
+            reregister_stop: None,
+        };
+        let senders = EventSenders {
+            cancellations,
+            store_events,
+            registration_events,
+        };
+        (handle, senders)
+    }
+
+    fn connection_path() -> zvariant::OwnedObjectPath {
+        zvariant::OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1")
+            .expect("valid object path")
+    }
+
+    fn cancel_reason(setting_name: &str) -> CancelReason {
+        CancelReason {
+            connection_path: connection_path(),
+            setting_name: setting_name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn next_event_future_is_send() {
+        fn assert_send<T: Send>(_: T) {}
+        let _ = |handle: &mut SecretAgentHandle| assert_send(handle.next_event());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_returns_events_from_all_three_streams() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        senders
+            .cancellations
+            .unbounded_send(cancel_reason("vpn"))
+            .unwrap();
+        senders
+            .store_events
+            .unbounded_send(SecretStoreEvent::Save {
+                connection_path: connection_path(),
+            })
+            .unwrap();
+        senders
+            .registration_events
+            .unbounded_send(SecretRegistrationEvent::Reregistered)
+            .unwrap();
+
+        let mut events = Vec::new();
+        for _ in 0..3 {
+            events.push(handle.next_event().await.expect("agent event"));
+        }
+
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SecretAgentEvent::Cancellation(reason) if reason.setting_name == "vpn"
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SecretAgentEvent::Store(SecretStoreEvent::Save { .. })
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SecretAgentEvent::Registration(SecretRegistrationEvent::Reregistered)
+        )));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_loses_nothing_when_a_pending_call_is_dropped() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        assert!(
+            futures::poll!(Box::pin(handle.next_event())).is_pending(),
+            "no event is queued yet"
+        );
+
+        for setting_name in ["first", "second"] {
+            senders
+                .cancellations
+                .unbounded_send(cancel_reason(setting_name))
+                .unwrap();
+        }
+
+        let mut names = Vec::new();
+        for _ in 0..2 {
+            match handle.next_event().await {
+                Some(SecretAgentEvent::Cancellation(reason)) => names.push(reason.setting_name),
+                other => panic!("expected cancellation event, got {other:?}"),
+            }
+        }
+
+        assert_eq!(names, ["first", "second"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_continues_after_the_registration_stream_closes() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        // Without auto re-registration the re-registration event stream is
+        // closed from the start.
+        drop(senders.registration_events);
+        senders
+            .cancellations
+            .unbounded_send(cancel_reason("vpn"))
+            .unwrap();
+
+        assert!(matches!(
+            handle.next_event().await,
+            Some(SecretAgentEvent::Cancellation(_))
+        ));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_ends_once_all_three_streams_close() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        drop(senders);
+
+        assert!(handle.next_event().await.is_none());
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn unregister_releases_a_custom_object_path() {
         let (conn, _peer) = connection_pair().await;
