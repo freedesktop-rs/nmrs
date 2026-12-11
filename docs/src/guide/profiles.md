@@ -133,8 +133,9 @@ tokio::spawn(async move {
 
 // Keep `handle` alive while the applet is running. It re-registers after
 // NetworkManager restarts and reports each attempt through
-// `handle.registration_events()`. Without `with_auto_reregister`, call
-// `handle.reregister().await?` after NetworkManager restarts.
+// `handle.next_event()`, or `handle.registration_events()` alone. Without
+// `with_auto_reregister`, call `handle.reregister().await?` after
+// NetworkManager restarts.
 ```
 
 ## Forgetting (Deleting) Connections

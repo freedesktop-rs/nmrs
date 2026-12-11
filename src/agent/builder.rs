@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use futures::channel::{mpsc, oneshot};
+use futures::{StreamExt, stream};
 use log::debug;
 use zbus::Connection;
 
@@ -221,7 +222,8 @@ impl SecretAgentBuilder {
     /// A failed attempt is retried with exponential backoff, capped at one
     /// minute, until it succeeds or NetworkManager goes away again. Outcomes
     /// are reported through
-    /// [`SecretAgentHandle::registration_events()`]. Re-registration stops
+    /// [`SecretAgentHandle::registration_events()`] and
+    /// [`SecretAgentHandle::next_event()`]. Re-registration stops
     /// when the handle is unregistered or dropped.
     #[must_use]
     pub fn with_auto_reregister(mut self, enabled: bool) -> Self {
@@ -456,6 +458,82 @@ impl SecretAgentHandle {
     pub fn registration_events(&mut self) -> &mut mpsc::UnboundedReceiver<SecretRegistrationEvent> {
         &mut self.registration_rx
     }
+
+    /// Waits for the next item from the cancellation, store, or
+    /// re-registration stream.
+    ///
+    /// [`cancellations()`](Self::cancellations),
+    /// [`store_events()`](Self::store_events), and
+    /// [`registration_events()`](Self::registration_events) each borrow the
+    /// handle mutably, so only one of them can be awaited at a time. This
+    /// method waits on all three, so a single `select!` arm next to the
+    /// request stream handles them. Dropping the future before it completes
+    /// loses no items. An item read here is not yielded by its own stream
+    /// accessor, and the reverse.
+    ///
+    /// Returns `None` once all three streams have ended. Without
+    /// [`with_auto_reregister(true)`](SecretAgentBuilder::with_auto_reregister)
+    /// the re-registration stream ends without yielding, and cancellation and
+    /// store events are still returned.
+    ///
+    /// ```no_run
+    /// use futures::StreamExt;
+    /// use nmrs::agent::{SecretAgent, SecretAgentEvent};
+    ///
+    /// # async fn run() -> nmrs::Result<()> {
+    /// let (mut handle, mut requests) = SecretAgent::builder()
+    ///     .with_auto_reregister(true)
+    ///     .register()
+    ///     .await?;
+    ///
+    /// loop {
+    ///     tokio::select! {
+    ///         req = requests.next() => match req {
+    ///             Some(req) => req.responder.no_secrets().await?,
+    ///             None => break,
+    ///         },
+    ///         Some(event) = handle.next_event() => match event {
+    ///             SecretAgentEvent::Cancellation(reason) => {
+    ///                 println!("cancelled: {}", reason.setting_name);
+    ///             }
+    ///             SecretAgentEvent::Registration(event) => println!("{event:?}"),
+    ///             _ => {}
+    ///         },
+    ///     }
+    /// }
+    ///
+    /// handle.unregister().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn next_event(&mut self) -> Option<SecretAgentEvent> {
+        let cancellations = self.cancel_rx.by_ref().map(SecretAgentEvent::Cancellation);
+        let store = self.store_rx.by_ref().map(SecretAgentEvent::Store);
+        let registration = self
+            .registration_rx
+            .by_ref()
+            .map(SecretAgentEvent::Registration);
+        stream::select(stream::select(cancellations, store), registration)
+            .next()
+            .await
+    }
+}
+
+/// An item from one of a [`SecretAgentHandle`]'s event streams.
+///
+/// Returned by [`SecretAgentHandle::next_event()`].
+#[non_exhaustive]
+#[derive(Debug)]
+pub enum SecretAgentEvent {
+    /// NetworkManager cancelled an in-flight request. Also yielded by
+    /// [`SecretAgentHandle::cancellations()`].
+    Cancellation(CancelReason),
+    /// NetworkManager sent `SaveSecrets` or `DeleteSecrets`. Also yielded by
+    /// [`SecretAgentHandle::store_events()`].
+    Store(SecretStoreEvent),
+    /// An automatic re-registration attempt finished. Also yielded by
+    /// [`SecretAgentHandle::registration_events()`].
+    Registration(SecretRegistrationEvent),
 }
 
 #[cfg(test)]
@@ -649,6 +727,150 @@ mod tests {
         assert!(handle.unregister().await.is_err());
 
         assert_eq!(exported_nodes(&peer).await, Vec::<String>::new());
+    }
+
+    struct EventSenders {
+        cancellations: mpsc::UnboundedSender<CancelReason>,
+        store_events: mpsc::UnboundedSender<SecretStoreEvent>,
+        registration_events: mpsc::UnboundedSender<SecretRegistrationEvent>,
+    }
+
+    /// A handle whose cancellation, store, and re-registration streams are fed
+    /// by the returned senders instead of NetworkManager.
+    fn handle_with_event_senders(conn: &Connection) -> (SecretAgentHandle, EventSenders) {
+        let (cancellations, cancel_rx) = mpsc::unbounded();
+        let (store_events, store_rx) = mpsc::unbounded();
+        let (registration_events, registration_rx) = mpsc::unbounded();
+        let handle = SecretAgentHandle {
+            conn: conn.clone(),
+            identifier: DEFAULT_IDENTIFIER.to_owned(),
+            capabilities: SecretAgentCapabilities::VPN_HINTS,
+            object_path: DEFAULT_OBJECT_PATH.to_owned(),
+            cancel_rx,
+            store_rx,
+            registration_rx,
+            reregister_stop: None,
+        };
+        let senders = EventSenders {
+            cancellations,
+            store_events,
+            registration_events,
+        };
+        (handle, senders)
+    }
+
+    fn connection_path() -> zvariant::OwnedObjectPath {
+        zvariant::OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1")
+            .expect("valid object path")
+    }
+
+    fn cancel_reason(setting_name: &str) -> CancelReason {
+        CancelReason {
+            connection_path: connection_path(),
+            setting_name: setting_name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn next_event_future_is_send() {
+        fn assert_send<T: Send>(_: T) {}
+        let _ = |handle: &mut SecretAgentHandle| assert_send(handle.next_event());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_returns_events_from_all_three_streams() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        senders
+            .cancellations
+            .unbounded_send(cancel_reason("vpn"))
+            .unwrap();
+        senders
+            .store_events
+            .unbounded_send(SecretStoreEvent::Save {
+                connection_path: connection_path(),
+            })
+            .unwrap();
+        senders
+            .registration_events
+            .unbounded_send(SecretRegistrationEvent::Reregistered)
+            .unwrap();
+
+        let mut events = Vec::new();
+        for _ in 0..3 {
+            events.push(handle.next_event().await.expect("agent event"));
+        }
+
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SecretAgentEvent::Cancellation(reason) if reason.setting_name == "vpn"
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SecretAgentEvent::Store(SecretStoreEvent::Save { .. })
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SecretAgentEvent::Registration(SecretRegistrationEvent::Reregistered)
+        )));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_loses_nothing_when_a_pending_call_is_dropped() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        assert!(
+            futures::poll!(Box::pin(handle.next_event())).is_pending(),
+            "no event is queued yet"
+        );
+
+        for setting_name in ["first", "second"] {
+            senders
+                .cancellations
+                .unbounded_send(cancel_reason(setting_name))
+                .unwrap();
+        }
+
+        let mut names = Vec::new();
+        for _ in 0..2 {
+            match handle.next_event().await {
+                Some(SecretAgentEvent::Cancellation(reason)) => names.push(reason.setting_name),
+                other => panic!("expected cancellation event, got {other:?}"),
+            }
+        }
+
+        assert_eq!(names, ["first", "second"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_continues_after_the_registration_stream_closes() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        // Without auto re-registration the re-registration event stream is
+        // closed from the start.
+        drop(senders.registration_events);
+        senders
+            .cancellations
+            .unbounded_send(cancel_reason("vpn"))
+            .unwrap();
+
+        assert!(matches!(
+            handle.next_event().await,
+            Some(SecretAgentEvent::Cancellation(_))
+        ));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn next_event_ends_once_all_three_streams_close() {
+        let (conn, _peer) = connection_pair().await;
+        let (mut handle, senders) = handle_with_event_senders(&conn);
+
+        drop(senders);
+
+        assert!(handle.next_event().await.is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]
