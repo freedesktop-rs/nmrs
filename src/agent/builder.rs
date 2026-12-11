@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use futures::channel::{mpsc, oneshot};
+use futures::{StreamExt, stream};
 use log::debug;
 use zbus::Connection;
 
@@ -456,6 +457,82 @@ impl SecretAgentHandle {
     pub fn registration_events(&mut self) -> &mut mpsc::UnboundedReceiver<SecretRegistrationEvent> {
         &mut self.registration_rx
     }
+
+    /// Waits for the next item from the cancellation, store, or
+    /// re-registration stream.
+    ///
+    /// [`cancellations()`](Self::cancellations),
+    /// [`store_events()`](Self::store_events), and
+    /// [`registration_events()`](Self::registration_events) each borrow the
+    /// handle mutably, so only one of them can be awaited at a time. This
+    /// method waits on all three, so a single `select!` arm next to the
+    /// request stream handles them. Dropping the future before it completes
+    /// loses no items. An item read here is not yielded by its own stream
+    /// accessor, and the reverse.
+    ///
+    /// Returns `None` once all three streams have ended. Without
+    /// [`with_auto_reregister(true)`](SecretAgentBuilder::with_auto_reregister)
+    /// the re-registration stream ends without yielding, and cancellation and
+    /// store events are still returned.
+    ///
+    /// ```no_run
+    /// use futures::StreamExt;
+    /// use nmrs::agent::{SecretAgent, SecretAgentEvent};
+    ///
+    /// # async fn run() -> nmrs::Result<()> {
+    /// let (mut handle, mut requests) = SecretAgent::builder()
+    ///     .with_auto_reregister(true)
+    ///     .register()
+    ///     .await?;
+    ///
+    /// loop {
+    ///     tokio::select! {
+    ///         req = requests.next() => match req {
+    ///             Some(req) => req.responder.no_secrets().await?,
+    ///             None => break,
+    ///         },
+    ///         Some(event) = handle.next_event() => match event {
+    ///             SecretAgentEvent::Cancellation(reason) => {
+    ///                 println!("cancelled: {}", reason.setting_name);
+    ///             }
+    ///             SecretAgentEvent::Registration(event) => println!("{event:?}"),
+    ///             _ => {}
+    ///         },
+    ///     }
+    /// }
+    ///
+    /// handle.unregister().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn next_event(&mut self) -> Option<SecretAgentEvent> {
+        let cancellations = self.cancel_rx.by_ref().map(SecretAgentEvent::Cancellation);
+        let store = self.store_rx.by_ref().map(SecretAgentEvent::Store);
+        let registration = self
+            .registration_rx
+            .by_ref()
+            .map(SecretAgentEvent::Registration);
+        stream::select(stream::select(cancellations, store), registration)
+            .next()
+            .await
+    }
+}
+
+/// An item from one of a [`SecretAgentHandle`]'s event streams.
+///
+/// Returned by [`SecretAgentHandle::next_event()`].
+#[non_exhaustive]
+#[derive(Debug)]
+pub enum SecretAgentEvent {
+    /// NetworkManager cancelled an in-flight request. Also yielded by
+    /// [`SecretAgentHandle::cancellations()`].
+    Cancellation(CancelReason),
+    /// NetworkManager sent `SaveSecrets` or `DeleteSecrets`. Also yielded by
+    /// [`SecretAgentHandle::store_events()`].
+    Store(SecretStoreEvent),
+    /// An automatic re-registration attempt finished. Also yielded by
+    /// [`SecretAgentHandle::registration_events()`].
+    Registration(SecretRegistrationEvent),
 }
 
 #[cfg(test)]

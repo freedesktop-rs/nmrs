@@ -143,7 +143,7 @@ pub(crate) mod iface;
 mod request;
 mod reregister;
 
-pub use builder::{SecretAgent, SecretAgentBuilder, SecretAgentHandle};
+pub use builder::{SecretAgent, SecretAgentBuilder, SecretAgentEvent, SecretAgentHandle};
 pub use request::{
     CancelReason, SecretAgentCapabilities, SecretAgentFlags, SecretRequest, SecretResponder,
     SecretSetting, SecretStoreEvent,
