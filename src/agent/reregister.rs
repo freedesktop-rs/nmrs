@@ -17,7 +17,9 @@ const REREGISTER_MAX_BACKOFF: Duration = Duration::from_secs(60);
 
 /// Outcome of an automatic re-registration attempt.
 ///
-/// Yielded by [`SecretAgentHandle::registration_events()`](super::SecretAgentHandle::registration_events)
+/// Yielded by [`SecretAgentHandle::registration_events()`](super::SecretAgentHandle::registration_events),
+/// and by [`SecretAgentHandle::next_event()`](super::SecretAgentHandle::next_event) as
+/// [`SecretAgentEvent::Registration`](super::SecretAgentEvent::Registration),
 /// when the agent was built with
 /// [`with_auto_reregister(true)`](super::SecretAgentBuilder::with_auto_reregister).
 #[non_exhaustive]

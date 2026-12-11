@@ -31,6 +31,10 @@
 //!    Since `nmrs` delegates persistence to the consumer, these events are
 //!    optional and the agent always acknowledges them.
 //!
+//! [`SecretAgentHandle::next_event()`](crate::agent::SecretAgentHandle::next_event)
+//! waits on the cancellation, store, and re-registration streams at once, so
+//! a `select!` arm next to the request stream covers all three.
+//!
 //! # Lifecycle
 //!
 //! ```text
@@ -64,7 +68,8 @@
 //! with
 //! [`with_auto_reregister(true)`](crate::agent::SecretAgentBuilder::with_auto_reregister)
 //! and follow
-//! [`SecretAgentHandle::registration_events()`](crate::agent::SecretAgentHandle::registration_events).
+//! [`SecretAgentHandle::registration_events()`](crate::agent::SecretAgentHandle::registration_events)
+//! or [`SecretAgentHandle::next_event()`](crate::agent::SecretAgentHandle::next_event).
 //!
 //! # Example
 //!

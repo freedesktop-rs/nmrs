@@ -222,7 +222,8 @@ impl SecretAgentBuilder {
     /// A failed attempt is retried with exponential backoff, capped at one
     /// minute, until it succeeds or NetworkManager goes away again. Outcomes
     /// are reported through
-    /// [`SecretAgentHandle::registration_events()`]. Re-registration stops
+    /// [`SecretAgentHandle::registration_events()`] and
+    /// [`SecretAgentHandle::next_event()`]. Re-registration stops
     /// when the handle is unregistered or dropped.
     #[must_use]
     pub fn with_auto_reregister(mut self, enabled: bool) -> Self {
