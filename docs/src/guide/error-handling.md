@@ -97,11 +97,12 @@ the returned `SecretAgentHandle` alive for the application lifetime. If
 NetworkManager restarts, call `SecretAgentHandle::reregister()` after it is
 available again, or build the agent with
 `SecretAgentBuilder::with_auto_reregister(true)` to have it re-register on its
-own. Failed attempts arrive as `SecretRegistrationEvent::Failed { error }` on
-`SecretAgentHandle::registration_events()` and are retried with backoff. They
-are also returned by `SecretAgentHandle::next_event()` as
-`SecretAgentEvent::Registration`, along with cancellation and store events, so
-one `select!` arm next to the request stream handles all three.
+own. Failed attempts are retried with backoff and arrive as
+`SecretRegistrationEvent::Failed { error }` on
+`SecretAgentHandle::registration_events()`, or on
+`SecretAgentHandle::next_event()` as `SecretAgentEvent::Registration`, which
+also returns cancellation and store events so one `select!` arm next to the
+request stream handles all three.
 Dropping or unregistering the handle stops credential prompts from reaching the
 app.
 
