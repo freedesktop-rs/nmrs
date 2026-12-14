@@ -222,7 +222,7 @@ impl SecretAgentBuilder {
     /// A failed attempt is retried with exponential backoff, capped at one
     /// minute, until it succeeds or NetworkManager goes away again. Outcomes
     /// are reported through
-    /// [`SecretAgentHandle::registration_events()`] and
+    /// [`SecretAgentHandle::registration_events()`] or
     /// [`SecretAgentHandle::next_event()`]. Re-registration stops
     /// when the handle is unregistered or dropped.
     #[must_use]
@@ -525,13 +525,13 @@ impl SecretAgentHandle {
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum SecretAgentEvent {
-    /// NetworkManager cancelled an in-flight request. Also yielded by
+    /// NetworkManager cancelled an in-flight request. Wraps the item type of
     /// [`SecretAgentHandle::cancellations()`].
     Cancellation(CancelReason),
-    /// NetworkManager sent `SaveSecrets` or `DeleteSecrets`. Also yielded by
-    /// [`SecretAgentHandle::store_events()`].
+    /// NetworkManager sent `SaveSecrets` or `DeleteSecrets`. Wraps the item
+    /// type of [`SecretAgentHandle::store_events()`].
     Store(SecretStoreEvent),
-    /// An automatic re-registration attempt finished. Also yielded by
+    /// An automatic re-registration attempt finished. Wraps the item type of
     /// [`SecretAgentHandle::registration_events()`].
     Registration(SecretRegistrationEvent),
 }
