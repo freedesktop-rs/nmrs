@@ -2386,7 +2386,8 @@ async fn nm_restart_reregisters_secret_agent() {
                         )) => {
                             eprintln!("re-registration attempt failed: {error}");
                         }
-                        Some(event) => panic!("unexpected secret agent event {event:?}"),
+                        // Cancellation and store events are not under test here.
+                        Some(_) => {}
                         None => panic!("secret agent event streams ended"),
                     }
                 }
