@@ -735,6 +735,20 @@ mod tests {
         registration_events: mpsc::UnboundedSender<SecretRegistrationEvent>,
     }
 
+    impl EventSenders {
+        fn send(&self, event: SecretAgentEvent) {
+            match event {
+                SecretAgentEvent::Cancellation(reason) => {
+                    self.cancellations.unbounded_send(reason).unwrap()
+                }
+                SecretAgentEvent::Store(event) => self.store_events.unbounded_send(event).unwrap(),
+                SecretAgentEvent::Registration(event) => {
+                    self.registration_events.unbounded_send(event).unwrap()
+                }
+            }
+        }
+    }
+
     /// A handle whose cancellation, store, and re-registration streams are fed
     /// by the returned senders instead of NetworkManager.
     fn handle_with_event_senders(conn: &Connection) -> (SecretAgentHandle, EventSenders) {
@@ -782,20 +796,13 @@ mod tests {
         let (conn, _peer) = connection_pair().await;
         let (mut handle, senders) = handle_with_event_senders(&conn);
 
-        senders
-            .cancellations
-            .unbounded_send(cancel_reason("vpn"))
-            .unwrap();
-        senders
-            .store_events
-            .unbounded_send(SecretStoreEvent::Save {
-                connection_path: connection_path(),
-            })
-            .unwrap();
-        senders
-            .registration_events
-            .unbounded_send(SecretRegistrationEvent::Reregistered)
-            .unwrap();
+        senders.send(SecretAgentEvent::Cancellation(cancel_reason("vpn")));
+        senders.send(SecretAgentEvent::Store(SecretStoreEvent::Save {
+            connection_path: connection_path(),
+        }));
+        senders.send(SecretAgentEvent::Registration(
+            SecretRegistrationEvent::Reregistered,
+        ));
 
         let mut events = Vec::new();
         for _ in 0..3 {
@@ -827,10 +834,7 @@ mod tests {
         );
 
         for setting_name in ["first", "second"] {
-            senders
-                .cancellations
-                .unbounded_send(cancel_reason(setting_name))
-                .unwrap();
+            senders.send(SecretAgentEvent::Cancellation(cancel_reason(setting_name)));
         }
 
         let mut names = Vec::new();
@@ -851,11 +855,8 @@ mod tests {
 
         // Without auto re-registration the re-registration event stream is
         // closed from the start.
-        drop(senders.registration_events);
-        senders
-            .cancellations
-            .unbounded_send(cancel_reason("vpn"))
-            .unwrap();
+        senders.registration_events.close_channel();
+        senders.send(SecretAgentEvent::Cancellation(cancel_reason("vpn")));
 
         assert!(matches!(
             handle.next_event().await,
