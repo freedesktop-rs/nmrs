@@ -1826,14 +1826,148 @@ impl NetworkManager {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::future::Future;
+
+    use futures::Stream;
 
     use super::NetworkManager;
     use crate::WifiSecurity;
     use crate::settings::{WiFiSettings, WireGuardSettings};
+    use crate::{
+        BluetoothIdentity, BluetoothNetworkRole, ConnectByUuidConfig, GlobalDnsConfiguration,
+        Network, OpenVpnConfig, SettingsPatch, TimeoutConfig,
+    };
 
     /// The bound `tokio::spawn` puts on a future.
     fn spawnable<F: Future + Send + 'static>(_future: F) {}
+
+    /// The `Send` half of that bound, checked per future so a failure points
+    /// at the offending method.
+    fn sendable<F: Future + Send>(_future: F) {}
+
+    /// The bound on streams a spawned task keeps across awaits.
+    fn streamable<S: Stream + Send + 'static>(_stream: S) {}
+
+    /// A value for an argument that is never evaluated: the block below is
+    /// never polled.
+    fn stub<T>() -> T {
+        unreachable!()
+    }
+
+    /// Builds every public `NetworkManager` and `WifiScope` future with
+    /// borrowed arguments. Nothing is polled, so no NetworkManager is needed:
+    /// the test is that this compiles.
+    #[test]
+    fn all_public_futures_are_spawnable() {
+        spawnable(async {
+            let nm = NetworkManager::new().await?;
+            let scope = nm.wifi("wlan0");
+            let name = String::from("name");
+            let uuid = String::from("uuid");
+            let settings = HashMap::new();
+            let dns = GlobalDnsConfiguration::default();
+            let patch = SettingsPatch::default();
+            let identity = BluetoothIdentity {
+                bdaddr: String::new(),
+                bt_device_type: BluetoothNetworkRole::PanU,
+                adapter: None,
+            };
+            // Only the type matters; the block is never polled.
+            let net: Network = stub();
+
+            sendable(NetworkManager::new());
+            sendable(NetworkManager::with_config(TimeoutConfig::default()));
+            sendable(nm.add_connection(settings.clone()));
+            sendable(nm.add_and_activate_connection(settings.clone(), None, None));
+            sendable(nm.list_devices());
+            sendable(nm.set_device_autoconnect("wlan0", true));
+            sendable(nm.set_device_managed("wlan0", true));
+            sendable(nm.list_bluetooth_devices());
+            sendable(nm.list_wireless_devices());
+            sendable(nm.list_wired_devices());
+            sendable(nm.list_wired_device_details());
+            sendable(nm.list_bond_devices());
+            sendable(nm.list_active_connections());
+            sendable(nm.snapshot());
+            sendable(nm.list_networks(None));
+            sendable(nm.list_wifi_devices());
+            sendable(nm.wifi_device_by_interface(&name));
+            sendable(nm.list_access_points(None));
+            sendable(nm.connect_to_bssid(&name, None, None, WifiSecurity::Open));
+            sendable(nm.connect(&name, None, WifiSecurity::Open));
+            sendable(nm.connect_by_uuid(&uuid, ConnectByUuidConfig { interface: None }));
+            sendable(nm.disconnect_by_uuid(&uuid));
+            sendable(nm.connect_wired());
+            sendable(nm.connect_bluetooth(&name, &identity));
+            sendable(nm.connect_vpn(OpenVpnConfig::new("name", "remote", 1194, false)));
+            sendable(nm.import_ovpn("", None, None));
+            sendable(nm.disconnect_vpn(&name));
+            sendable(nm.list_vpn_connections());
+            sendable(nm.active_vpn_connections());
+            sendable(nm.connect_vpn_by_id(&uuid));
+            sendable(nm.forget_vpn(&name));
+            sendable(nm.get_vpn_info(&name));
+            sendable(nm.wifi_state());
+            sendable(nm.wwan_state());
+            sendable(nm.bluetooth_radio_state());
+            sendable(nm.airplane_mode_state());
+            sendable(nm.set_wireless_enabled(true));
+            sendable(nm.set_wwan_enabled(true));
+            sendable(nm.set_bluetooth_radio_enabled(true));
+            sendable(nm.set_airplane_mode(true));
+            sendable(nm.connectivity());
+            sendable(nm.check_connectivity());
+            sendable(nm.connectivity_report());
+            sendable(nm.captive_portal_url());
+            sendable(nm.global_dns_configuration());
+            sendable(nm.set_global_dns_configuration(&dns));
+            sendable(nm.set_wifi_enabled("wlan0", true));
+            sendable(nm.wait_for_wifi_ready());
+            sendable(nm.scan_networks(None));
+            sendable(nm.is_connecting());
+            sendable(nm.try_connect(&name, None, WifiSecurity::Open));
+            sendable(nm.try_connect_to_bssid(&name, None, None, WifiSecurity::Open));
+            sendable(nm.is_connected(&name));
+            sendable(nm.disconnect(None));
+            sendable(nm.current_network());
+            sendable(nm.list_saved_connections());
+            sendable(nm.list_saved_connections_brief());
+            sendable(nm.list_saved_connection_ids());
+            sendable(nm.get_saved_connection(&uuid));
+            sendable(nm.get_saved_connection_raw(&uuid));
+            sendable(nm.settings::<WiFiSettings>(&uuid));
+            sendable(nm.delete_saved_connection(&uuid));
+            sendable(nm.update_saved_connection(&uuid, patch));
+            sendable(nm.reload_saved_connections());
+            sendable(nm.get_device_by_interface(&name));
+            sendable(nm.current_ssid());
+            sendable(nm.current_connection_info());
+            sendable(nm.show_details(&net));
+            sendable(nm.has_saved_connection(&name));
+            sendable(nm.get_saved_connection_path(&name));
+            sendable(nm.get_saved_connection_uuid(&name));
+            sendable(nm.forget(&name));
+            sendable(nm.forget_bluetooth(&name));
+            sendable(nm.monitor_network_changes(|| {}));
+            sendable(nm.monitor_device_changes(|| {}));
+            streamable(nm.network_events().await?);
+            streamable(nm.settings_events().await?);
+
+            sendable(scope.scan());
+            sendable(scope.list_networks());
+            sendable(scope.list_access_points());
+            sendable(scope.connect(&name, WifiSecurity::Open));
+            sendable(scope.connect_to_bssid(&name, None, WifiSecurity::Open));
+            sendable(scope.try_connect(&name, WifiSecurity::Open));
+            sendable(scope.try_connect_to_bssid(&name, None, WifiSecurity::Open));
+            sendable(scope.disconnect());
+            sendable(scope.set_enabled(true));
+            sendable(scope.forget(&name));
+
+            crate::Result::Ok(())
+        });
+    }
 
     /// Consumers spawn these methods with borrowed arguments. In 3.5.10 and
     /// 3.5.11 that stopped compiling ("implementation of `Send` is not

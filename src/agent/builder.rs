@@ -786,9 +786,14 @@ mod tests {
     }
 
     #[test]
-    fn next_event_future_is_send() {
+    fn public_agent_futures_are_send() {
         fn assert_send<T: Send>(_: T) {}
-        let _ = |handle: &mut SecretAgentHandle| assert_send(handle.next_event());
+        let _ = |mut handle: SecretAgentHandle| {
+            assert_send(handle.next_event());
+            assert_send(handle.reregister());
+            assert_send(handle.unregister());
+        };
+        let _ = |agent: SecretAgentBuilder| assert_send(agent.register());
     }
 
     #[tokio::test(flavor = "multi_thread")]
