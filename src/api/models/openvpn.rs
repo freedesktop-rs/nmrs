@@ -772,7 +772,9 @@ pub enum OpenVpnCompression {
 /// Proxy configuration for OpenVPN connections.
 ///
 /// Maps to the NM `proxy-type`, `proxy-server`, `proxy-port`,
-/// `proxy-retry`, `http-proxy-username`, and `http-proxy-password` keys.
+/// `proxy-retry`, and `http-proxy-username` keys in `vpn.data`.
+/// The HTTP proxy password is a secret and maps to
+/// `http-proxy-password` in `vpn.secrets`.
 #[non_exhaustive]
 #[derive(Clone, PartialEq, Eq)]
 pub enum OpenVpnProxy {

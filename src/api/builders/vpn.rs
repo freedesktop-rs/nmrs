@@ -284,6 +284,8 @@ pub fn build_openvpn_connection(
         vpn_data.push(("ncp-disable".into(), "yes".into()));
     }
 
+    let mut vpn_secrets: Vec<(String, String)> = Vec::new();
+
     if let Some(ref proxy) = config.proxy {
         match proxy {
             OpenVpnProxy::Http {
@@ -309,7 +311,7 @@ pub fn build_openvpn_connection(
                     vpn_data.push(("http-proxy-username".into(), u.clone()));
                 }
                 if let Some(p) = password {
-                    vpn_data.push(("http-proxy-password".into(), p.clone()));
+                    vpn_secrets.push(("http-proxy-password".into(), p.clone()));
                 }
             }
             OpenVpnProxy::Socks {
@@ -335,7 +337,6 @@ pub fn build_openvpn_connection(
 
     let data_dict = string_pairs_to_dict(vpn_data)?;
 
-    let mut vpn_secrets: Vec<(String, String)> = Vec::new();
     push_opt_str(&mut vpn_secrets, "password", config.password.as_ref());
     push_opt_str(&mut vpn_secrets, "cert-pass", config.key_password.as_ref());
 
@@ -985,8 +986,12 @@ mod tests {
             get_vpn_data_value(&settings, "http-proxy-username").as_deref(),
             Some("user")
         );
+        assert!(
+            get_vpn_data_value(&settings, "http-proxy-password").is_none(),
+            "proxy password must not be written to vpn.data"
+        );
         assert_eq!(
-            get_vpn_data_value(&settings, "http-proxy-password").as_deref(),
+            get_vpn_secret_value(&settings, "http-proxy-password").as_deref(),
             Some("pass")
         );
     }
@@ -1016,6 +1021,7 @@ mod tests {
         );
         assert!(get_vpn_data_value(&settings, "http-proxy-username").is_none());
         assert!(get_vpn_data_value(&settings, "http-proxy-password").is_none());
+        assert!(get_vpn_secret_value(&settings, "http-proxy-password").is_none());
     }
 
     #[test]
@@ -1139,8 +1145,23 @@ mod tests {
         settings: &HashMap<&str, HashMap<&str, Value>>,
         key: &str,
     ) -> Option<String> {
+        get_vpn_dict_value(settings, "data", key)
+    }
+
+    fn get_vpn_secret_value(
+        settings: &HashMap<&str, HashMap<&str, Value>>,
+        key: &str,
+    ) -> Option<String> {
+        get_vpn_dict_value(settings, "secrets", key)
+    }
+
+    fn get_vpn_dict_value(
+        settings: &HashMap<&str, HashMap<&str, Value>>,
+        dict_name: &str,
+        key: &str,
+    ) -> Option<String> {
         let vpn = settings.get("vpn")?;
-        let data = vpn.get("data")?;
+        let data = vpn.get(dict_name)?;
         if let Value::Dict(dict) = data {
             let val: String = dict.get::<Value, String>(&Value::from(key)).ok()??;
             return Some(val);
