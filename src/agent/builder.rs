@@ -856,6 +856,10 @@ mod tests {
         // Without auto re-registration the re-registration event stream is
         // closed from the start.
         senders.registration_events.close_channel();
+        assert!(
+            futures::poll!(Box::pin(handle.next_event())).is_pending(),
+            "a closed registration stream alone doesn't end next_event"
+        );
         senders.send(SecretAgentEvent::Cancellation(cancel_reason("vpn")));
 
         assert!(matches!(
