@@ -8,6 +8,46 @@ use crate::api::models::property::unbox_value;
 use crate::api::models::{RawSettings, SettingsPatch};
 use crate::api::settings::error::SettingsError;
 
+/// The keys this crate models that NetworkManager treats as secrets, by
+/// setting. `peers` carries each WireGuard peer's preshared key.
+pub(crate) const SECRET_KEYS: &[(&str, &[&str])] = &[
+    (
+        "802-11-wireless-security",
+        &[
+            "leap-password",
+            "psk",
+            "wep-key0",
+            "wep-key1",
+            "wep-key2",
+            "wep-key3",
+        ],
+    ),
+    (
+        "802-1x",
+        &[
+            "ca-cert-password",
+            "client-cert-password",
+            "password",
+            "password-raw",
+            "phase2-ca-cert-password",
+            "phase2-client-cert-password",
+            "phase2-private-key-password",
+            "pin",
+            "private-key-password",
+        ],
+    ),
+    ("cdma", &["password"]),
+    ("gsm", &["initial-eps-bearer-password", "password", "pin"]),
+    ("vpn", &["secrets"]),
+    ("wireguard", &["peers", "private-key"]),
+];
+
+fn is_secret(section: &str, key: &str) -> bool {
+    SECRET_KEYS
+        .iter()
+        .any(|(name, keys)| *name == section && keys.contains(&key))
+}
+
 /// What a profile serialized to when it was loaded.
 ///
 /// A patch is the difference to this, so saving writes the keys whose typed
@@ -24,6 +64,10 @@ impl Loaded {
     /// Builds the patch that turns the loaded profile into `current`: keys
     /// that are new or changed go in `raw_overlay`, keys and sections that
     /// are gone go in `remove`.
+    ///
+    /// An `Update` carrying any secret replaces all of the profile's secrets,
+    /// so when one changes or is cleared the others go in `raw_overlay` too.
+    /// Clearing the only one sends none, and NetworkManager keeps it.
     pub(crate) fn diff(&self, current: RawSettings) -> SettingsPatch {
         let mut remove = Vec::new();
         for (section, keys) in &self.0 {
@@ -38,12 +82,22 @@ impl Loaded {
         }
         remove.sort();
 
+        let secret_changed = SECRET_KEYS.iter().any(|(section, keys)| {
+            keys.iter().any(|key| {
+                let loaded = self.0.get(*section).and_then(|loaded| loaded.get(*key));
+                loaded != current.get(*section).and_then(|now| now.get(*key))
+            })
+        });
+
         let mut overlay = RawSettings::new();
         for (section, keys) in current {
             let before = self.0.get(&section);
             let changed: HashMap<String, OwnedValue> = keys
                 .into_iter()
-                .filter(|(key, value)| before.and_then(|keys| keys.get(key)) != Some(value))
+                .filter(|(key, value)| {
+                    (secret_changed && is_secret(&section, key))
+                        || before.and_then(|keys| keys.get(key)) != Some(value)
+                })
                 .collect();
             if !changed.is_empty() {
                 overlay.insert(section, changed);
