@@ -49,6 +49,10 @@ All notable changes to the `nmrs` crate will be documented in this file.
   the cancellation, store, or re-registration stream, so all three can be
   awaited in one `select!` arm next to the request stream.
   ([#664](https://github.com/freedesktop-rs/nmrs/pull/664))
+- `NetworkManager::get_saved_connection_secrets` reads one setting's secrets
+  through `GetSecrets`, and `NetworkManager::settings_with_secrets::<T>()`
+  loads a profile with its secrets filled in.
+  ([#672](https://github.com/freedesktop-rs/nmrs/pull/672))
 
 ### Changed
 
@@ -57,6 +61,10 @@ All notable changes to the `nmrs` crate will be documented in this file.
   ([#630](https://github.com/freedesktop-rs/nmrs/pull/630))
 - Device type 10 is now `DeviceType::Bond`, not `Other(10)`. Code that matches
   on that `Other` value needs updating. ([#633](https://github.com/freedesktop-rs/nmrs/pull/633))
+- `to_patch` sends every secret the profile was loaded with when one changes or
+  is cleared, since NetworkManager replaces all of a profile's secrets on an
+  update that carries any.
+  ([#672](https://github.com/freedesktop-rs/nmrs/pull/672))
 
 ### Fixed
 
