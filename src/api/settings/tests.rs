@@ -1,4 +1,7 @@
-use std::{collections::HashMap, net::Ipv4Addr};
+use std::{
+    collections::{BTreeSet, HashMap},
+    net::Ipv4Addr,
+};
 
 use super::bridge::BridgeVlan;
 use super::common::{
@@ -6,6 +9,7 @@ use super::common::{
 };
 use super::ethernet::EthernetSettings;
 use super::fixtures;
+use super::profile::SECRET_KEYS;
 use super::wifi::{
     IeeeAuthCert, IeeeAuthEap, IeeeAuthPhaseTwoAuth, IeeeAuthPhaseTwoAutheap, WiFiSettings,
     WirelessBand, WirelessMode,
@@ -15,8 +19,9 @@ use super::{
     GsmSettings, TypedSettings, VlanProtocol, VlanSettings, VpnSettings, WireGuardSettings,
 };
 use crate::ConnectionError;
+use crate::api::models::RawSettings;
 use uuid::Uuid;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{Array, OwnedValue, Value};
 
 fn str_val(value: &str) -> OwnedValue {
     OwnedValue::try_from(Value::from(value.to_string())).unwrap()
@@ -889,6 +894,144 @@ fn a_patch_carries_only_the_keys_that_changed() {
         )]))
     );
     assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+}
+
+/// Flags keys that do not belong to a secret.
+const NOT_SECRET_FLAGS: &[&str] = &["dhcp-hostname-flags", "mptcp-flags", "phase1-auth-flags"];
+
+/// Whether `value` is an array of dicts that carry a `*-flags` key, such as
+/// WireGuard `peers`.
+fn has_nested_flags(value: &OwnedValue) -> bool {
+    value.downcast_ref::<Array<'_>>().is_ok_and(|array| {
+        array.iter().any(|entry| match entry {
+            Value::Dict(dict) => dict
+                .iter()
+                .any(|(key, _)| matches!(key, Value::Str(key) if key.ends_with("-flags"))),
+            _ => false,
+        })
+    })
+}
+
+#[test]
+fn every_modeled_secret_is_in_secret_keys() {
+    let profiles = [
+        WiFiSettings::from_raw_dict(fixtures::wifi_psk()).map(|p| p.to_owned_dict()),
+        WiFiSettings::from_raw_dict(fixtures::wifi_enterprise()).map(|p| p.to_owned_dict()),
+        WireGuardSettings::from_raw_dict(fixtures::wireguard()).map(|p| p.to_owned_dict()),
+        GsmSettings::from_raw_dict(fixtures::gsm()).map(|p| p.to_owned_dict()),
+        CdmaSettings::from_raw_dict(fixtures::cdma()).map(|p| p.to_owned_dict()),
+        BluetoothSettings::from_raw_dict(fixtures::bluetooth()).map(|p| p.to_owned_dict()),
+        VpnSettings::from_raw_dict(fixtures::vpn_openvpn()).map(|p| p.to_owned_dict()),
+        EthernetSettings::from_raw_dict(fixtures::ethernet()).map(|p| p.to_owned_dict()),
+    ];
+
+    let mut found = BTreeSet::new();
+    for profile in profiles {
+        let profile = profile.expect("loads").expect("serializes");
+        for (section, keys) in &profile {
+            for (key, value) in keys {
+                if key == "wep-key-flags" {
+                    found.extend((0..4).map(|n| (section.clone(), format!("wep-key{n}"))));
+                } else if let Some(secret) = key.strip_suffix("-flags")
+                    && !NOT_SECRET_FLAGS.contains(&key.as_str())
+                {
+                    found.insert((section.clone(), secret.to_string()));
+                } else if has_nested_flags(value) {
+                    found.insert((section.clone(), key.clone()));
+                }
+            }
+        }
+    }
+
+    // VPN secrets carry their flags inside `vpn.data`.
+    let expected: BTreeSet<_> = SECRET_KEYS
+        .iter()
+        .flat_map(|(section, keys)| {
+            keys.iter()
+                .map(|key| (section.to_string(), key.to_string()))
+        })
+        .filter(|(section, key)| (section.as_str(), key.as_str()) != ("vpn", "secrets"))
+        .collect();
+    assert_eq!(found, expected);
+}
+
+/// The enterprise fixture with the two secrets `GetSecrets` returns for it.
+fn wifi_enterprise_with_secrets() -> RawSettings {
+    let mut raw = fixtures::wifi_enterprise();
+    let ieee = raw.get_mut("802-1x").unwrap();
+    ieee.insert("password".into(), str_val("old password"));
+    ieee.insert("private-key-password".into(), str_val("key password"));
+    raw
+}
+
+#[test]
+fn changing_one_secret_sends_the_others_back() {
+    let mut wifi = WiFiSettings::from_raw_dict(wifi_enterprise_with_secrets()).expect("loads");
+    wifi.ieee_auth.as_mut().unwrap().password = Some("new password".into());
+
+    let patch = wifi.to_patch().expect("patch");
+    assert_eq!(
+        patch.raw_overlay,
+        Some(HashMap::from([(
+            "802-1x".to_string(),
+            HashMap::from([
+                ("password".to_string(), str_val("new password")),
+                ("private-key-password".to_string(), str_val("key password")),
+            ]),
+        )]))
+    );
+    assert!(patch.remove.is_empty(), "{:?}", patch.remove);
+}
+
+#[test]
+fn clearing_one_secret_sends_the_others_back() {
+    let mut wifi = WiFiSettings::from_raw_dict(wifi_enterprise_with_secrets()).expect("loads");
+    wifi.ieee_auth.as_mut().unwrap().password = None;
+
+    let patch = wifi.to_patch().expect("patch");
+    assert_eq!(
+        patch.raw_overlay,
+        Some(HashMap::from([(
+            "802-1x".to_string(),
+            HashMap::from([("private-key-password".to_string(), str_val("key password"))]),
+        )]))
+    );
+    assert_eq!(
+        patch.remove,
+        [("802-1x".to_string(), "password".to_string())]
+    );
+}
+
+#[test]
+fn a_change_to_no_secret_leaves_the_secrets_out() {
+    let mut wifi = WiFiSettings::from_raw_dict(wifi_enterprise_with_secrets()).expect("loads");
+    wifi.connection.autoconnect = false;
+
+    let patch = wifi.to_patch().expect("patch");
+    assert_eq!(
+        patch.raw_overlay,
+        Some(HashMap::from([(
+            "connection".to_string(),
+            HashMap::from([("autoconnect".to_string(), bool_val(false))]),
+        )]))
+    );
+}
+
+#[test]
+fn changing_the_private_key_sends_the_peers_back() {
+    let mut raw = fixtures::wireguard();
+    raw.get_mut("wireguard")
+        .unwrap()
+        .insert("private-key".into(), str_val("old key"));
+    let mut wireguard = WireGuardSettings::from_raw_dict(raw).expect("loads");
+    wireguard.wireguard.private_key = Some("new key".into());
+
+    let patch = wireguard.to_patch().expect("patch");
+    let overlay = patch.raw_overlay.expect("overlay");
+    let mut keys: Vec<_> = overlay["wireguard"].keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["peers", "private-key"]);
+    assert_eq!(overlay["wireguard"]["private-key"], str_val("new key"));
 }
 
 #[test]
