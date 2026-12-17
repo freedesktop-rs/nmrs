@@ -272,7 +272,9 @@ pub fn build_openvpn_connection(
     push_opt_display(&mut vpn_data, "ping", config.ping);
     push_opt_display(&mut vpn_data, "ping-exit", config.ping_exit);
     push_opt_display(&mut vpn_data, "ping-restart", config.ping_restart);
-    push_opt_display(&mut vpn_data, "reneg-sec", config.reneg_seconds);
+    // NetworkManager-openvpn names the renegotiation period `reneg-seconds`;
+    // it has no `reneg-sec` key and rejects one at activation.
+    push_opt_display(&mut vpn_data, "reneg-seconds", config.reneg_seconds);
     push_opt_display(&mut vpn_data, "connect-timeout", config.connect_timeout);
     push_opt_str(&mut vpn_data, "data-ciphers", config.data_ciphers.as_ref());
     push_opt_str(
@@ -1347,9 +1349,11 @@ mod tests {
             Some("120")
         );
         assert_eq!(
-            get_vpn_data_value(&settings, "reneg-sec").as_deref(),
+            get_vpn_data_value(&settings, "reneg-seconds").as_deref(),
             Some("3600")
         );
+        // NetworkManager-openvpn rejects `reneg-sec` as an unknown property.
+        assert!(get_vpn_data_value(&settings, "reneg-sec").is_none());
         assert_eq!(
             get_vpn_data_value(&settings, "connect-timeout").as_deref(),
             Some("30")
