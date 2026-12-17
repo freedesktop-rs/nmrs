@@ -82,6 +82,12 @@ All notable changes to the `nmrs` crate will be documented in this file.
   saved by an earlier release keeps the rejected key and has to be imported
   again.
   ([#658](https://github.com/freedesktop-rs/nmrs/pull/658))
+- An OpenVPN profile with a renegotiation period failed to activate with
+  `property "reneg-sec" invalid or not supported`. The period is now written
+  to `vpn.data` as `reneg-seconds`, the name NetworkManager-openvpn accepts. A
+  profile saved by an earlier release keeps the rejected key and has to be
+  recreated.
+  ([#671](https://github.com/freedesktop-rs/nmrs/pull/671))
 
 ## [3.5.13] - 2026-11-18
 ### Added
