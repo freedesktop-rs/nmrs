@@ -963,6 +963,31 @@ pub(crate) async fn get_saved_connection_raw(
         })
 }
 
+pub(crate) async fn get_saved_connection_secrets(
+    conn: &Connection,
+    uuid: &str,
+    setting_name: &str,
+) -> Result<HashMap<String, HashMap<String, OwnedValue>>> {
+    let path = resolve_saved_path_by_uuid(conn, uuid).await?;
+    let proxy = NMSettingsConnectionProxy::builder(conn)
+        .path(path)
+        .map_err(ConnectionError::Dbus)?
+        .build()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: "failed to build Settings.Connection proxy".into(),
+            source: e,
+        })?;
+
+    proxy
+        .get_secrets(setting_name)
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: format!("GetSecrets failed for '{setting_name}'"),
+            source: e,
+        })
+}
+
 pub(crate) async fn delete_saved_connection(conn: &Connection, uuid: &str) -> Result<()> {
     let path = resolve_saved_path_by_uuid(conn, uuid).await?;
     let proxy = NMSettingsConnectionProxy::builder(conn)
