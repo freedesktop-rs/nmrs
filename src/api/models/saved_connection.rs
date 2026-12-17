@@ -3,9 +3,8 @@
 //! Use [`crate::NetworkManager::list_saved_connections`] to enumerate every
 //! profile NM knows about (Wi-Fi, Ethernet, VPN, WireGuard, mobile, Bluetooth).
 //! Secrets (PSK, EAP passwords, VPN tokens) are **not** included in
-//! [`SavedConnection`] — NetworkManager only returns them via
-//! [`GetSecrets`](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.Connection.html#gdbus-method-org-freedesktop-NetworkManager-Settings-Connection.GetSecrets)
-//! when a [secret agent](crate::agent) is registered. See feature `01-secret-agent`.
+//! [`SavedConnection`]; read them with
+//! [`crate::NetworkManager::get_saved_connection_secrets`].
 
 use std::{
     collections::HashMap,

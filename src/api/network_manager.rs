@@ -1477,8 +1477,8 @@ impl NetworkManager {
 
     /// Lists all saved connection profiles with decoded [`SavedConnection`] summaries.
     ///
-    /// Secrets are not included; use a [secret agent](crate::agent) with
-    /// `GetSecrets` for passwords and keys.
+    /// Secrets are not included; read them with
+    /// [`Self::get_saved_connection_secrets`].
     ///
     /// For a lighter call that only resolves `uuid`, `id`, and `type`, see
     /// [`Self::list_saved_connections_brief`].
@@ -1533,6 +1533,25 @@ impl NetworkManager {
         uuid: &str,
     ) -> Result<HashMap<String, HashMap<String, OwnedValue>>> {
         saved_profiles::get_saved_connection_raw(&self.conn, uuid).await
+    }
+
+    /// Reads the secrets of one setting of a saved profile
+    /// (`Settings.Connection.GetSecrets`), like `wireguard`.
+    ///
+    /// Returns only secrets NetworkManager stores or a running agent holds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConnectionError::SavedConnectionNotFound`] if the UUID is absent,
+    /// or [`ConnectionError::DbusOperation`] if NetworkManager refuses the
+    /// request when the profile has no such setting, or when nothing is
+    /// stored for it and no agent answers (`AgentManager.NoSecrets`).
+    pub async fn get_saved_connection_secrets(
+        &self,
+        uuid: &str,
+        setting_name: &str,
+    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>> {
+        saved_profiles::get_saved_connection_secrets(&self.conn, uuid, setting_name).await
     }
 
     /// Fetch and parse a saved profile into a typed [`crate::settings::TypedSettings`].
@@ -1866,6 +1885,7 @@ mod tests {
 
             let wifi: WiFiSettings = nm.settings(&uuid).await?;
             let wireguard: WireGuardSettings = nm.settings(&uuid).await?;
+            nm.get_saved_connection_secrets(&uuid, "wireguard").await?;
             nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
             nm.update_saved_connection(&uuid, wireguard.to_patch()?)
                 .await?;

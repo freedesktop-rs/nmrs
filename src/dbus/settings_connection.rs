@@ -13,6 +13,12 @@ pub trait NMSettingsConnection {
     /// Full connection settings (`a{sa{sv}}`), excluding secrets.
     fn get_settings(&self) -> zbus::Result<HashMap<String, HashMap<String, OwnedValue>>>;
 
+    /// Secrets of one setting (`a{sa{sv}}`), from storage or a session agent.
+    fn get_secrets(
+        &self,
+        setting_name: &str,
+    ) -> zbus::Result<HashMap<String, HashMap<String, OwnedValue>>>;
+
     /// Replaces this profile with the provided complete settings map.
     fn update(&self, settings: HashMap<String, HashMap<String, OwnedValue>>) -> zbus::Result<()>;
 
