@@ -1573,6 +1573,38 @@ impl NetworkManager {
         T::from_raw_dict(raw)
     }
 
+    /// Like [`Self::settings`], with the profile's secrets filled in.
+    ///
+    /// Load with this to change one secret and keep the rest.
+    /// [`TypedSettings::to_patch`] sends the others back unchanged.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use nmrs::NetworkManager;
+    /// use nmrs::settings::WiFiSettings;
+    ///
+    /// # async fn example(uuid: &str) -> nmrs::Result<()> {
+    /// let nm = NetworkManager::new().await?;
+    /// let mut wifi: WiFiSettings = nm.settings_with_secrets(uuid).await?;
+    /// if let Some(security) = wifi.wifi_security.as_mut() {
+    ///     security.psk = Some("new passphrase".into());
+    /// }
+    /// nm.update_saved_connection(uuid, wifi.to_patch()?).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::settings`], plus [`ConnectionError::DbusOperation`] if
+    /// `GetSecrets` fails. A setting with nothing stored and no agent to ask
+    /// is left without secrets, not an error.
+    pub async fn settings_with_secrets<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
+        let raw = saved_profiles::get_saved_connection_raw_with_secrets(&self.conn, uuid).await?;
+        T::from_raw_dict(raw)
+    }
+
     /// Deletes a saved profile by UUID (`Settings.Connection.Delete`).
     pub async fn delete_saved_connection(&self, uuid: &str) -> Result<()> {
         saved_profiles::delete_saved_connection(&self.conn, uuid).await
@@ -1885,6 +1917,7 @@ mod tests {
 
             let wifi: WiFiSettings = nm.settings(&uuid).await?;
             let wireguard: WireGuardSettings = nm.settings(&uuid).await?;
+            let _: WireGuardSettings = nm.settings_with_secrets(&uuid).await?;
             nm.get_saved_connection_secrets(&uuid, "wireguard").await?;
             nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
             nm.update_saved_connection(&uuid, wireguard.to_patch()?)

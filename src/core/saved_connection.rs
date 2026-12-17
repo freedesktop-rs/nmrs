@@ -17,6 +17,7 @@ use crate::api::models::{
     SavedConnectionBrief, SettingsPatch, SettingsSummary, VpnSecretFlags, WifiKeyMgmt,
     WifiSecuritySummary,
 };
+use crate::api::settings::{SECRET_KEYS, unmodeled_attributes, with_attributes};
 use crate::dbus::{NMSettingsConnectionProxy, NMSettingsProxy};
 use crate::util::utils::decode_ssid_or_empty;
 
@@ -988,6 +989,109 @@ pub(crate) async fn get_saved_connection_secrets(
         })
 }
 
+/// `GetSettings` with `GetSecrets` merged in for each setting in
+/// [`SECRET_KEYS`] the profile has. A setting with nothing stored is skipped.
+pub(crate) async fn get_saved_connection_raw_with_secrets(
+    conn: &Connection,
+    uuid: &str,
+) -> Result<HashMap<String, HashMap<String, OwnedValue>>> {
+    let path = resolve_saved_path_by_uuid(conn, uuid).await?;
+    let proxy = NMSettingsConnectionProxy::builder(conn)
+        .path(path)
+        .map_err(ConnectionError::Dbus)?
+        .build()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: "failed to build Settings.Connection proxy".into(),
+            source: e,
+        })?;
+
+    let mut settings = proxy
+        .get_settings()
+        .await
+        .map_err(|e| ConnectionError::DbusOperation {
+            context: "GetSettings failed".into(),
+            source: e,
+        })?;
+
+    for (setting_name, _) in SECRET_KEYS {
+        if !settings.contains_key(*setting_name) {
+            continue;
+        }
+        let secrets = match proxy.get_secrets(setting_name).await {
+            Ok(secrets) => secrets,
+            // NM asks the agents for a setting with nothing stored and fails
+            // like this when none answers.
+            Err(zbus::Error::MethodError(name, _, _))
+                if is_no_secrets_error_name(name.as_str()) =>
+            {
+                continue;
+            }
+            Err(e) => {
+                return Err(ConnectionError::DbusOperation {
+                    context: format!("GetSecrets failed for '{setting_name}'"),
+                    source: e,
+                });
+            }
+        };
+        merge_secrets(&mut settings, secrets)?;
+    }
+
+    Ok(settings)
+}
+
+fn is_no_secrets_error_name(name: &str) -> bool {
+    matches!(
+        name,
+        "org.freedesktop.NetworkManager.AgentManager.NoSecrets"
+            | "org.freedesktop.NetworkManager.AgentManager.UserCanceled"
+    )
+}
+
+/// Merges a `GetSecrets` reply into `GetSettings` output.
+///
+/// WireGuard's `peers` come back holding only `public-key` and the secrets,
+/// so each is folded into the stored peer with the same key instead of
+/// replacing the array.
+fn merge_secrets(
+    settings: &mut HashMap<String, HashMap<String, OwnedValue>>,
+    secrets: HashMap<String, HashMap<String, OwnedValue>>,
+) -> Result<()> {
+    for (section, mut entries) in secrets {
+        let target = settings.entry(section.clone()).or_default();
+        if section == "wireguard" && target.contains_key("peers") && entries.contains_key("peers") {
+            let peers = merge_peer_secrets(target, &entries)?;
+            entries.insert("peers".into(), peers);
+        }
+        target.extend(entries);
+    }
+    Ok(())
+}
+
+fn merge_peer_secrets(
+    stored: &HashMap<String, OwnedValue>,
+    secrets: &HashMap<String, OwnedValue>,
+) -> Result<OwnedValue> {
+    let mut by_key = HashMap::new();
+    for peer in take_dicts(secrets, "peers") {
+        if let Some(public_key) = dict_str(peer, "public-key") {
+            by_key.insert(public_key, unmodeled_attributes(peer, &["public-key"])?);
+        }
+    }
+
+    let mut peers = Vec::new();
+    for peer in take_dicts(stored, "peers") {
+        let mut entry = unmodeled_attributes(peer, &[])?;
+        if let Some(secrets) = dict_str(peer, "public-key").and_then(|key| by_key.remove(key)) {
+            entry.extend(secrets);
+        }
+        peers.push(with_attributes(HashMap::new(), &entry));
+    }
+    Value::from(peers)
+        .try_into_owned()
+        .map_err(|e| ConnectionError::Dbus(e.into()))
+}
+
 pub(crate) async fn delete_saved_connection(conn: &Connection, uuid: &str) -> Result<()> {
     let path = resolve_saved_path_by_uuid(conn, uuid).await?;
     let proxy = NMSettingsConnectionProxy::builder(conn)
@@ -1667,6 +1771,80 @@ mod tests {
         assert_eq!(
             first_peer_endpoint.as_deref(),
             Some("vpn.example.com:51820")
+        );
+    }
+
+    #[test]
+    fn secrets_merge_into_the_stored_peers_by_public_key() {
+        let mut settings = HashMap::from([
+            (
+                "connection".to_string(),
+                conn_section("3d6c1b7e-52a9-4f08-b1c4-9e7a0d5f2c63", "wg0", "wireguard"),
+            ),
+            (
+                "wireguard".to_string(),
+                HashMap::from([(
+                    "peers".to_string(),
+                    dict_array(vec![
+                        sv_dict(vec![
+                            ("public-key", Value::from("first")),
+                            ("endpoint", Value::from("192.0.2.1:51820")),
+                        ]),
+                        sv_dict(vec![
+                            ("public-key", Value::from("second")),
+                            ("endpoint", Value::from("192.0.2.2:51820")),
+                        ]),
+                    ]),
+                )]),
+            ),
+        ]);
+        let secrets = HashMap::from([(
+            "wireguard".to_string(),
+            HashMap::from([
+                ("private-key".to_string(), owned_str("private")),
+                (
+                    "peers".to_string(),
+                    dict_array(vec![sv_dict(vec![
+                        ("public-key", Value::from("second")),
+                        ("preshared-key", Value::from("psk")),
+                    ])]),
+                ),
+            ]),
+        )]);
+
+        merge_secrets(&mut settings, secrets).expect("secrets merge");
+
+        let wireguard = crate::settings::WireGuardSettings::from_raw_dict(settings)
+            .expect("merged profile parses")
+            .wireguard;
+        assert_eq!(wireguard.private_key.as_deref(), Some("private"));
+        let peers = &wireguard.peers;
+        assert_eq!(peers.len(), 2);
+        assert_eq!(peers[0].endpoint.as_deref(), Some("192.0.2.1:51820"));
+        assert_eq!(peers[0].preshared_key, None);
+        assert_eq!(peers[1].endpoint.as_deref(), Some("192.0.2.2:51820"));
+        assert_eq!(peers[1].preshared_key.as_deref(), Some("psk"));
+    }
+
+    #[test]
+    fn secrets_merge_next_to_the_stored_keys() {
+        let mut settings = HashMap::from([(
+            "802-11-wireless-security".to_string(),
+            HashMap::from([("key-mgmt".to_string(), owned_str("wpa-psk"))]),
+        )]);
+        let secrets = HashMap::from([(
+            "802-11-wireless-security".to_string(),
+            HashMap::from([("psk".to_string(), owned_str("passphrase"))]),
+        )]);
+
+        merge_secrets(&mut settings, secrets).expect("secrets merge");
+
+        assert_eq!(
+            settings["802-11-wireless-security"],
+            HashMap::from([
+                ("key-mgmt".to_string(), owned_str("wpa-psk")),
+                ("psk".to_string(), owned_str("passphrase")),
+            ])
         );
     }
 
