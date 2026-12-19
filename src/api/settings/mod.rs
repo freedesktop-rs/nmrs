@@ -15,7 +15,8 @@
 //! A key NetworkManager leaves out of a profile is at its default. Fields
 //! typed `Option` read `None` for those; the others read the default value
 //! itself. Secrets are never part of `GetSettings`, so secret fields are
-//! `None` unless the dictionary came with them merged in.
+//! `None` unless the profile was loaded with
+//! [`crate::NetworkManager::settings_with_secrets`].
 //!
 //! # Examples
 //!
@@ -93,6 +94,8 @@ pub use wifi::{WiFiSettings, WirelessSection, WirelessSecuritySection};
 pub use wireguard::{WireGuardPeerEntry, WireGuardSection, WireGuardSettings};
 
 pub use ethernet::{EthernetSection, EthernetSettings};
+
+pub(crate) use profile::{SECRET_KEYS, unmodeled_attributes, with_attributes};
 
 /// A NetworkManager saved-connection profile that can be parsed from, and
 /// serialized back into NetworkManager's raw `a{sa{sv}}` dictionary.

@@ -13,20 +13,20 @@ use nmrs::agent::{
 };
 use nmrs::builders::{
     BondBuilder, BondMode, BondPortBuilder, BridgeBuilder, BridgePortBuilder, ConnectionBuilder,
-    IpConfig, WireGuardBuilder, build_vlan_connection,
+    IpConfig, WifiConnectionBuilder, WireGuardBuilder, build_vlan_connection,
 };
 use nmrs::raw::zvariant::{OwnedObjectPath, OwnedValue, Str, Value};
 use nmrs::settings::bridge::BridgeVlan;
 use nmrs::settings::{
-    BondSettings, BridgeSettings, EthernetSettings, TypedSettings, VlanSettings,
+    BondSettings, BridgeSettings, EthernetSettings, TypedSettings, VlanSettings, WiFiSettings,
     WireGuardPeerEntry, WireGuardSettings,
 };
 use nmrs::{
     ActiveConnection, ActiveConnectionState, ConnectByUuidConfig, ConnectType, ConnectionError,
-    ConnectionOptions, DeviceState, GlobalDnsConfiguration, MonitorHandle, NetworkEvent,
-    NetworkEventStream, NetworkManager, SettingsChange, SettingsEventStream, SettingsPatch,
-    SettingsSummary, TimeoutConfig, VlanConfig, WifiKeyMgmt, WifiScope, WifiSecurity,
-    WireGuardPeer,
+    ConnectionOptions, DeviceState, EapMethod, EapOptions, GlobalDnsConfiguration, MonitorHandle,
+    NetworkEvent, NetworkEventStream, NetworkManager, Phase2, SettingsChange, SettingsEventStream,
+    SettingsPatch, SettingsSummary, TimeoutConfig, VlanConfig, WifiKeyMgmt, WifiScope,
+    WifiSecurity, WireGuardPeer,
 };
 use serial_test::serial;
 use tokio::time::{sleep, timeout};
@@ -1442,6 +1442,158 @@ async fn networkmanager_typed_wireguard_settings_round_trip() {
             Some(&Some(PRESHARED_KEY.to_string())),
             "rewriting the peer list lost the preshared key"
         );
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// A WireGuard profile loaded with its secrets carries the private key and
+/// each peer's preshared key, and changing the private key keeps the
+/// preshared key: an update with any secret replaces all of them.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_settings_with_secrets_round_trip() {
+    const PRIVATE_KEY: &str = "YBk6X3pP8KjKz7+HFWzVHNqL3qTZq8hX9VxFQJ4zVmM=";
+    const NEW_PRIVATE_KEY: &str = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=";
+    const PRESHARED_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    const PEER: &str = "HIgo9xNzJMWLKAShlKl6/bUT1VI9Q0SDBXGtLXkPFXc=";
+
+    let nm = network_manager().await;
+    let id = format!("nmrs-typed-secrets-{}", Uuid::new_v4());
+    let uuid = Uuid::new_v4();
+    let uuid_string = uuid.to_string();
+    let outcome = AssertUnwindSafe(async {
+        let settings = WireGuardBuilder::new(&id)
+            .private_key(PRIVATE_KEY)
+            .address("10.206.0.2/24")
+            .add_peer(
+                WireGuardPeer::new(PEER, "192.0.2.1:51820", vec!["10.207.0.0/16".into()])
+                    .with_preshared_key(PRESHARED_KEY),
+            )
+            .uuid(uuid)
+            .autoconnect(false)
+            .build()
+            .expect("the WireGuard profile with secrets must be valid");
+        let path = bounded(
+            "add the WireGuard profile with secrets",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the WireGuard profile with secrets");
+
+        let secrets = bounded(
+            "read the WireGuard secrets",
+            DBUS_TIMEOUT,
+            nm.get_saved_connection_secrets(&uuid_string, "wireguard"),
+        )
+        .await
+        .expect("failed to read the WireGuard secrets");
+        assert!(
+            secrets
+                .get("wireguard")
+                .is_some_and(|keys| keys.contains_key("private-key")),
+            "GetSecrets returned no private key: {secrets:?}"
+        );
+
+        let mut profile: WireGuardSettings = bounded(
+            "load the profile with its secrets",
+            DBUS_TIMEOUT,
+            nm.settings_with_secrets(&uuid_string),
+        )
+        .await
+        .expect("failed to load the profile with its secrets");
+        assert_eq!(profile.wireguard.private_key.as_deref(), Some(PRIVATE_KEY));
+        assert_eq!(profile.wireguard.peers.len(), 1);
+        let peer = &profile.wireguard.peers[0];
+        assert_eq!(peer.preshared_key.as_deref(), Some(PRESHARED_KEY));
+        assert_eq!(
+            peer.endpoint.as_deref(),
+            Some("192.0.2.1:51820"),
+            "merging the peer secrets lost the endpoint"
+        );
+        assert_empty_patch(
+            &profile
+                .to_patch()
+                .expect("failed to build a patch for the untouched profile"),
+        );
+
+        profile.wireguard.private_key = Some(NEW_PRIVATE_KEY.into());
+        let patch = profile
+            .to_patch()
+            .expect("failed to build a patch for the edited profile");
+        bounded(
+            "save the new private key",
+            DBUS_TIMEOUT,
+            nm.update_saved_connection(&uuid_string, patch),
+        )
+        .await
+        .expect("failed to save the new private key");
+
+        let (private_key, preshared_keys) = wireguard_secrets(&nm, &path).await;
+        assert_eq!(private_key.as_deref(), Some(NEW_PRIVATE_KEY));
+        assert_eq!(
+            preshared_keys.get(PEER),
+            Some(&Some(PRESHARED_KEY.to_string())),
+            "changing the private key lost the preshared key"
+        );
+    })
+    .catch_unwind()
+    .await;
+
+    let cleanup_failures = cleanup_saved_profile(&nm, &uuid_string).await;
+    finish_after_cleanup(outcome, cleanup_failures);
+}
+
+/// A WPA-EAP profile loads with its 802.1X password although
+/// `GetSecrets` fails with `NoSecrets` for its wireless-security setting.
+#[tokio::test]
+#[serial]
+#[ignore = "requires NMRS_REQUIRE_NETWORKMANAGER=1 and an isolated NetworkManager"]
+async fn networkmanager_typed_settings_with_secrets_skips_settings_without_secrets() {
+    const PASSWORD: &str = "nmrs-eap-password";
+
+    let nm = network_manager().await;
+    let ssid = format!("nmrs-eap-{}", Uuid::new_v4());
+    let uuid = Uuid::new_v4();
+    let uuid_string = uuid.to_string();
+    let outcome = AssertUnwindSafe(async {
+        let eap = EapOptions::new("user@example.com", PASSWORD)
+            .with_system_ca_certs(true)
+            .with_domain_suffix_match("example.com")
+            .with_method(EapMethod::Peap)
+            .with_phase2(Phase2::Mschapv2);
+        let mut settings = WifiConnectionBuilder::new(&ssid)
+            .try_wpa_eap(eap)
+            .expect("the WPA-EAP options must be valid")
+            .autoconnect(false)
+            .build();
+        settings
+            .entry("connection")
+            .or_default()
+            .insert("uuid", Value::from(uuid_string.clone()));
+        bounded(
+            "add the WPA-EAP profile",
+            DBUS_TIMEOUT,
+            nm.add_connection(settings),
+        )
+        .await
+        .expect("NetworkManager rejected the WPA-EAP profile");
+
+        let wifi: WiFiSettings = bounded(
+            "load the WPA-EAP profile with its secrets",
+            DBUS_TIMEOUT,
+            nm.settings_with_secrets(&uuid_string),
+        )
+        .await
+        .expect("a setting without secrets must not fail the load");
+        let ieee_auth = wifi.ieee_auth.expect("the profile has an 802-1x setting");
+        assert_eq!(ieee_auth.password.as_deref(), Some(PASSWORD));
+        assert_eq!(wifi.wifi_security.and_then(|security| security.psk), None);
     })
     .catch_unwind()
     .await;

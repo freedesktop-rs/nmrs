@@ -1477,8 +1477,8 @@ impl NetworkManager {
 
     /// Lists all saved connection profiles with decoded [`SavedConnection`] summaries.
     ///
-    /// Secrets are not included; use a [secret agent](crate::agent) with
-    /// `GetSecrets` for passwords and keys.
+    /// Secrets are not included; read them with
+    /// [`Self::get_saved_connection_secrets`].
     ///
     /// For a lighter call that only resolves `uuid`, `id`, and `type`, see
     /// [`Self::list_saved_connections_brief`].
@@ -1535,6 +1535,25 @@ impl NetworkManager {
         saved_profiles::get_saved_connection_raw(&self.conn, uuid).await
     }
 
+    /// Reads the secrets of one setting of a saved profile
+    /// (`Settings.Connection.GetSecrets`), like `wireguard`.
+    ///
+    /// Returns only secrets NetworkManager stores or a running agent holds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConnectionError::SavedConnectionNotFound`] if the UUID is absent,
+    /// or [`ConnectionError::DbusOperation`] if NetworkManager refuses the
+    /// request when the profile has no such setting, or when nothing is
+    /// stored for it and no agent answers (`AgentManager.NoSecrets`).
+    pub async fn get_saved_connection_secrets(
+        &self,
+        uuid: &str,
+        setting_name: &str,
+    ) -> Result<HashMap<String, HashMap<String, OwnedValue>>> {
+        saved_profiles::get_saved_connection_secrets(&self.conn, uuid, setting_name).await
+    }
+
     /// Fetch and parse a saved profile into a typed [`crate::settings::TypedSettings`].
     ///
     /// This is the typed counterpart of [`Self::get_saved_connection_raw`]: it
@@ -1551,6 +1570,38 @@ impl NetworkManager {
     /// type requires.
     pub async fn settings<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
         let raw = self.get_saved_connection_raw(uuid).await?;
+        T::from_raw_dict(raw)
+    }
+
+    /// Like [`Self::settings`], with the profile's secrets filled in.
+    ///
+    /// Load with this to change one secret and keep the rest.
+    /// [`TypedSettings::to_patch`] sends the others back unchanged.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use nmrs::NetworkManager;
+    /// use nmrs::settings::WiFiSettings;
+    ///
+    /// # async fn example(uuid: &str) -> nmrs::Result<()> {
+    /// let nm = NetworkManager::new().await?;
+    /// let mut wifi: WiFiSettings = nm.settings_with_secrets(uuid).await?;
+    /// if let Some(security) = wifi.wifi_security.as_mut() {
+    ///     security.psk = Some("new passphrase".into());
+    /// }
+    /// nm.update_saved_connection(uuid, wifi.to_patch()?).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::settings`], plus [`ConnectionError::DbusOperation`] if
+    /// `GetSecrets` fails. A setting with nothing stored and no agent to ask
+    /// is left without secrets, not an error.
+    pub async fn settings_with_secrets<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
+        let raw = saved_profiles::get_saved_connection_raw_with_secrets(&self.conn, uuid).await?;
         T::from_raw_dict(raw)
     }
 
@@ -1866,6 +1917,8 @@ mod tests {
 
             let wifi: WiFiSettings = nm.settings(&uuid).await?;
             let wireguard: WireGuardSettings = nm.settings(&uuid).await?;
+            let _: WireGuardSettings = nm.settings_with_secrets(&uuid).await?;
+            nm.get_saved_connection_secrets(&uuid, "wireguard").await?;
             nm.update_saved_connection(&uuid, wifi.to_patch()?).await?;
             nm.update_saved_connection(&uuid, wireguard.to_patch()?)
                 .await?;
