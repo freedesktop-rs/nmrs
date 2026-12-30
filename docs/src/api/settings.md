@@ -91,8 +91,7 @@ A section has one public field per key. A key NetworkManager leaves out of a
 profile is at its default: fields typed `Option` read `None` for it, and the
 others read the default value. Secret fields, such as
 `WirelessSecuritySection::psk` and `WireGuardSection::private_key`, are `None`
-after a load, because NetworkManager does not return secrets when a profile is
-read.
+unless the profile was loaded with `NetworkManager::settings_with_secrets`.
 
 `VpnSettings::openvpn_options()` returns the `vpn.data` map of an OpenVPN
 profile as `OpenVpnOptions`, and `None` for another VPN plugin.

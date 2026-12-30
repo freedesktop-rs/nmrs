@@ -88,9 +88,14 @@ change, so the saved secret stays.
 
 Setting a secret is the one edit that does not leave the other keys alone. When
 an update carries any secret, NetworkManager replaces all of the profile's
-secrets with the ones in that update. nmrs has no call that reads saved secrets
-back, so on a profile with several secrets, set each of them in the same edit
-from values you already have.
+secrets with the ones in that update. To change one and keep the rest, load the
+profile with `nm.settings_with_secrets(uuid)`: `to_patch()` then sends the
+others back unchanged. Clearing every secret of a profile removes none of them,
+because the update then carries no secrets.
+
+If a secret agent is registered and doesn't supply anything, a setting can load
+without the secrets NetworkManager stores for it. This is most likely on a VPN
+profile. Check that the secrets you want to keep were loaded before saving.
 
 ## Parsing a `SavedConnection` you already have
 
