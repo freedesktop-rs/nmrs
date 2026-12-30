@@ -1,4 +1,4 @@
-FROM rust:1.100.1
+FROM rust:1.101.0
 
 WORKDIR /app
 
