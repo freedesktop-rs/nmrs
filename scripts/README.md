@@ -66,8 +66,9 @@ python3 scripts/bump_version.py 3.1.0 stable
 git diff
 git commit -am "chore(nmrs): prepare 3.1.0 release"
 
-# 3. Push to master and tag
-git push origin master
+# 3. Open a PR to master. After it merges, tag the merged commit
+git switch master
+git pull
 git tag nmrs-v3.1.0
 git push origin nmrs-v3.1.0
 
@@ -78,7 +79,7 @@ git push origin nmrs-v3.1.0
 
 Supporting files for the isolated NetworkManager integration harness. These are
 normally invoked through `docker compose` rather than directly — see
-`docker-compose.yml` and the testing section of the root `README.md`.
+`docker-compose.yml` and `docs/src/development/testing.md`.
 
 ### `ci/run-networkmanager-tests.sh`
 
@@ -114,7 +115,7 @@ capability variables (`NMRS_REQUIRE_NETWORKMANAGER`, `NMRS_REQUIRE_WIRED`, and
 friends) before running them with `--ignored`. Once a capability flag is set,
 missing facilities and timeouts fail rather than skip.
 
-The `wifi-integration` mode needs two `mac80211_hwsim` radios on the host and
+The `wifi-integration` mode needs three `mac80211_hwsim` radios on the host and
 runs with `network_mode: host`:
 
 ```bash
