@@ -99,6 +99,8 @@ I will outright close PRs that are low-effort or purely LLM generated, and ones 
 
 You should also understand your change well enough to answer questions about it. If I suspect that you are laundering responses to issues, inline PR reviews or other discussion formats through an LLM, I will ban you from contributing to this repository.
 
+Do not allow your agent to trail co-authorship. If I notice any commits that are co-authored by Claude or Codex, I will close the PR and you will need to open a new one without the attributions.
+
 ## License
 
 `nmrs` is dual-licensed under the [MIT](https://github.com/freedesktop-rs/nmrs?tab=MIT-1-ov-file) and [Apache 2.0](https://github.com/freedesktop-rs/nmrs?tab=Apache-2.0-1-ov-file) licenses. By contributing, you agree that your contributions are licensed under both.
