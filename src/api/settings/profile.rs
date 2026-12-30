@@ -67,7 +67,7 @@ impl Loaded {
     ///
     /// An `Update` carrying any secret replaces all of the profile's secrets,
     /// so when one changes or is cleared the others go in `raw_overlay` too.
-    /// Clearing the only one sends none, and NetworkManager keeps it.
+    /// Clearing all of them sends none, and NetworkManager keeps them.
     pub(crate) fn diff(&self, current: RawSettings) -> SettingsPatch {
         let mut remove = Vec::new();
         for (section, keys) in &self.0 {
@@ -382,6 +382,11 @@ macro_rules! define_typed_profile {
             /// loaded. Keys whose value changed go in `raw_overlay`; keys that
             /// were cleared, and sections set to `None`, go in `remove`. A
             /// profile saved back untouched produces an empty patch.
+            ///
+            /// Changing or clearing a secret also sends the other loaded
+            /// secrets, and NetworkManager drops the ones that weren't loaded.
+            /// Clearing every secret removes none of them. See
+            /// [`TypedSettings::to_patch`](crate::settings::TypedSettings::to_patch).
             ///
             /// # Errors
             /// Returns an error if the profile cannot be serialized.

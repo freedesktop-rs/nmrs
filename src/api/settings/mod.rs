@@ -121,5 +121,15 @@ pub trait TypedSettings: Sized {
 
     /// Build a merge [`SettingsPatch`] holding what changed since the profile
     /// was loaded.
+    ///
+    /// NetworkManager replaces all of a profile's secrets on an update that
+    /// carries any, so when one changes or is cleared the patch holds the
+    /// other loaded secrets too. Secrets the profile was loaded without are
+    /// then lost; load the profile with
+    /// [`NetworkManager::settings_with_secrets`](crate::NetworkManager::settings_with_secrets)
+    /// to keep them.
+    ///
+    /// Clearing every secret of a profile removes none of them: the update
+    /// then carries no secrets, and NetworkManager keeps the stored ones.
     fn to_patch(&self) -> crate::Result<SettingsPatch>;
 }

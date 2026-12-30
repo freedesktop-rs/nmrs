@@ -1580,6 +1580,14 @@ impl NetworkManager {
     /// Load with this to change one secret and keep the rest.
     /// [`TypedSettings::to_patch`] sends the others back unchanged.
     ///
+    /// Clearing every secret of a profile removes none of them: the update
+    /// then carries no secrets, and NetworkManager keeps the stored ones.
+    ///
+    /// A setting loads without secrets when nothing is stored for it, or when
+    /// NetworkManager asks a registered agent for more and gets none. For a VPN
+    /// it always asks. Stored secrets are also missing in that case, and
+    /// changing another one drops them.
+    ///
     /// # Example
     ///
     /// ```no_run
