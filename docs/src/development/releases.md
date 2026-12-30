@@ -1,44 +1,38 @@
 # Release Process
 
-This page documents the release process for nmrs.
+This page is for maintainers. Pushing a release tag publishes `nmrs` to crates.io, so contributors never need to change the version number.
 
 ## Versioning
 
-nmrs follows [Semantic Versioning](https://semver.org/):
+`nmrs` follows [Semantic Versioning](https://semver.org/):
 
-- **Major** (X.0.0) — breaking API changes
-- **Minor** (0.X.0) — new features, backward-compatible
-- **Patch** (0.0.X) — bug fixes, backward-compatible
+- **Major** (X.0.0): breaking API changes
+- **Minor** (0.X.0): new features, backward-compatible
+- **Patch** (0.0.X): bug fixes, backward-compatible
 
-## Changelog
+Public structs and enums are `#[non_exhaustive]`, so new fields and variants can ship in a minor release. Deprecated items stay until the next major release.
 
-See [`CHANGELOG.md`](https://github.com/freedesktop-rs/nmrs/blob/master/CHANGELOG.md) for the full changelog.
+## Making a release
 
-## Release Checklist
+1. On a branch, run the version script and commit the result:
 
-1. Update version in `Cargo.toml`
-2. Update the changelog
-3. Run `cargo test`
-4. Run `cargo clippy`
-5. Run `cargo fmt --check`
-6. Build documentation (`mdbook build` in `docs/`)
-7. Create a git tag: `git tag v2.2.0`
-8. Push the tag: `git push origin v2.2.0`
-9. Publish to crates.io: `cargo publish`
+   ```bash
+   python3 scripts/bump_version.py X.Y.Z stable
+   git diff
+   git commit -am "chore(nmrs): prepare X.Y.Z release"
+   ```
 
-## Distribution Channels
+   The script updates `Cargo.toml` and `Cargo.lock`, and moves the `[Unreleased]` changelog entries under the new version. It refuses a minor or patch release while `[Unreleased]` contains a `**Breaking:**` entry.
 
-| Channel | Package |
-|---------|---------|
-| [crates.io](https://crates.io/crates/nmrs) | `nmrs` library |
+2. Open a pull request to `master` and merge it once CI passes.
 
-## API Stability
+3. Tag the merged commit and push the tag:
 
-- All public types are `#[non_exhaustive]` — new fields/variants can be added in minor releases
-- Existing API signatures are preserved across minor releases
-- Deprecated items are documented and kept for at least one minor release
+   ```bash
+   git switch master
+   git pull
+   git tag nmrs-vX.Y.Z
+   git push origin nmrs-vX.Y.Z
+   ```
 
-## Next Steps
-
-- [Contributing](./contributing.md) – how to contribute
-- [Changelog](../appendix/changelog.md) – full version history
+The tag starts `publish-lib.yml`, which checks that the tag matches the version in `Cargo.toml`, publishes to [crates.io](https://crates.io/crates/nmrs), and creates the GitHub release. A version published to crates.io can be yanked but never replaced, so check the version before you push the tag.

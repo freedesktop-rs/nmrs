@@ -1,153 +1,98 @@
 # Contributing
 
-Thank you for wanting to contribute to `nmrs`!
+Thank you for wanting to contribute to `nmrs`! I'm fairly accepting of all PRs, and you don't need to know NetworkManager or D-Bus well to get started.
 
-I'm fairly accepting to all PR's, only with a couple caveats:
+If you get stuck, ask on the issue you're working on or in the [Discord](https://discord.gg/Sk3VfrHrN4).
 
-- Do not submit low-effort or purely LLM generated code. If you absolutely must, please disclose _how_ you used AI otherwise I will close the PR.
-- Please try to (when possible) contribute to an [issue](https://github.com/freedesktop-rs/nmrs/issues). For smaller changes with no existing issue, a PR is fine but for larger changes, please open an issue first.
+## Finding something to work on
 
-## Requirements
+- Issues labelled [`good first issue`](https://github.com/freedesktop-rs/nmrs/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and don't need much background. Leave a comment if you want one, so two people don't end up doing the same work.
+- For a small fix with no existing issue, just open a PR.
+- For a larger change or anything that adds to the public API, please open an issue first so we can agree on the approach before you write it.
 
-**To run or develop nmrs you need:**
+Please report security problems privately, as described in [SECURITY.md](https://github.com/freedesktop-rs/nmrs/blob/master/SECURITY.md).
 
-- Rust (stable) via `rustup`
-- Linux and NetworkManager only for environmental integration tests
+## Setup
 
-I also provide a `Dockerfile` you can build if you don't use Linux and use macOS instead.
+You need stable Rust, installed through [`rustup`](https://rustup.rs). NetworkManager is only needed for the integration tests.
 
-**To build the image:**
-
-```bash
-docker build -t nmrs-lib .
-```
-
-**To run tests:**
+Fork the repository, then:
 
 ```bash
-docker compose run --rm test
+git clone https://github.com/<your-username>/nmrs
+cd nmrs
+cargo test --lib
 ```
 
-This starts an isolated system D-Bus and NetworkManager instance, waits for it
-to be ready, runs the workspace tests, and executes the NetworkManager profile
-CRUD integration contract. It does not use the host system bus.
+If you'd rather work in a container, `docker compose run --build --rm shell` opens a shell with its own private NetworkManager running.
 
-**To run an interactive shell:**
+The [architecture page](https://freedesktop-rs.github.io/nmrs/development/architecture.html) explains how the code is laid out.
+
+## Before you push
+
+Run these. CI runs the same ones:
 
 ```bash
-docker compose run shell
-```
-
-If you just want quick builds/tests without the full NetworkManager environment:
-
-```bash
-docker run --rm nmrs-lib cargo test --lib
-docker run --rm -it -v $(pwd):/app nmrs-lib   # mounts local changes
-```
-
-```bash
-cargo test --lib             # run library unit tests
-cargo build                  # build the library
-cargo check                  # you get the point...
-```
-
-## When your branch falls behind `master`
-
-If the respective branch for a PR goes out of sync, I prefer you _rebase_.
-I've exposed this setting for you to to automatically do so as a contributor on any PR you open.
-
-## Issues and Commit Message Hygiene
-
-Make your commit messages at least slightly meaningful. I don't really care much about the format, but please try to be descriptive to the reader.
-
-A good example:
-
-```log
-fix(#24): fixed bug where something was happening
-```
-
-## Tests
-
-All unit, documentation, and applicable environmental tests must pass before a
-merge takes place.
-
-### Unit and documentation tests
-
-```bash
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --lib --all-features --workspace
 cargo test --locked --doc --all-features --workspace
 ```
 
-The integration tests are marked `#[ignore]`. A normal `cargo test` compiles
-them but does not contact or mutate any NetworkManager instance. Do not remove
-that boundary or add tests which silently return success when a required daemon,
-device, or access point is missing.
+None of them contact NetworkManager, so they won't touch your network connections.
 
-### Isolated NetworkManager integration
+If you changed a dependency, commit `Cargo.lock` too.
 
-```bash
-docker compose run --build --rm test-integration
+The integration tests run against a real NetworkManager inside Docker. You don't have to run them yourself. If your change affects how `nmrs` talks to NetworkManager and you want to, the [testing page](https://freedesktop-rs.github.io/nmrs/development/testing.html) explains how.
+
+## Code
+
+- Public functions that can fail return `nmrs::Result`. Use an existing `ConnectionError` variant if one fits.
+- When a D-Bus call fails, wrap the error in `ConnectionError::DbusOperation` with a message saying what was being attempted.
+- No `unwrap()`, `expect()` or `panic!` in library code. They're fine in tests.
+- Public structs and enums are `#[non_exhaustive]`, and every public item has a doc comment.
+- Avoid breaking the public API. If you think a break is needed, bring it up in the issue first, because it has to wait for a major release.
+
+## Tests
+
+- A bug fix needs a test that fails without the fix.
+- New behavior needs a test too. Unit tests go in a `#[cfg(test)] mod tests` next to the code.
+- Integration tests are marked `#[ignore]` and must fail when something they need is missing. Don't make them skip or return early.
+
+## Docs and changelog
+
+If users will notice your change:
+
+- Update the doc comments, and the user guide in `docs/` if it covers that feature.
+- Add an entry under `[Unreleased]` in `CHANGELOG.md` that links to your pull request, not the issue. You'll only know the number once the PR is open, so it's fine to push the entry afterwards.
+- Start the entry with `**Breaking:**` if it breaks the public API.
+
+## Commits
+
+I prefer this format, but I won't hold up a PR over it:
+
+```log
+fix(#24): keep the saved password when reconnecting
 ```
 
-This starts a private system D-Bus and NetworkManager, plus a veth-backed DHCP
-network which cannot select Docker's own `eth0`. It validates real saved-profile
-creation, decoding, update, deletion, exact direct and unified settings events,
-a NetworkManager-routed secret request and reply, native WireGuard activation,
-wired discovery, DHCP activation, typed active-connection data, and disconnect
-cleanup. The harness sets
-`NMRS_REQUIRE_NETWORKMANAGER=1` and `NMRS_REQUIRE_WIRED=1`; once a capability is
-declared, missing services and unexpected D-Bus errors fail the test.
+Leave out the `(#24)` if there's no issue. Please make each commit one logical change with a message that says what it does. PRs aren't squashed, so your commits end up in the history as you wrote them.
 
-### Deterministic WiFi integration
+If your branch falls behind `master`, please rebase instead of merging `master` into it.
 
-The WiFi contract requires three `mac80211_hwsim` radios. The container
-configures the first as a WPA2 access point and the second as an SAE-only
-access point, each with its own hostapd, subnet, and dnsmasq, and gives only the
-third radio to its private NetworkManager. It asserts discovery, WPA
-authentication, network and device callback delivery, DHCP, disconnect,
-saved-credential reconnect, forget, and the missing-password error after
-cleanup.
+## Opening a pull request
 
-WPA3-Personal access points reject `key-mgmt=wpa-psk`, so the SAE-only radio is
-what proves `WifiSecurity::WpaPsk` upgrades to SAE instead of failing, and that
-`WifiSecurity::Sae` authenticates. It requires a `hostapd` built with SAE
-support.
+Say what changed and why in a few sentences, and add `Closes #24` at the end if it finishes an issue. Drafts are welcome if you want early feedback.
 
-```bash
-sudo modprobe mac80211_hwsim radios=3
-docker compose run --build --rm test-wifi-integration
-sudo modprobe -r mac80211_hwsim
-```
+After you open it:
 
-The WiFi runner sets `NMRS_REQUIRE_WIFI=1`, `NMRS_WIFI_INTERFACE`,
-`NMRS_EXPECT_WIFI_SSID`, and `NMRS_WIFI_PASSWORD`, plus
-`NMRS_REQUIRE_WIFI_SAE=1`, `NMRS_EXPECT_WIFI_SAE_SSID`, and
-`NMRS_WIFI_SAE_PASSWORD` for the SAE BSS. If a declared facility is missing, the
-test fails rather than being reported as a pass.
+- The `NetworkManager Integration` job waits until I approve it. If it shows as pending, there's nothing you need to do.
+- I'll review it and may ask for changes. Push them to the same branch.
+- An automated reviewer may comment as well, but only when I ask it to.
 
-To run the NM-only contracts against a deliberately selected local daemon, opt
-in explicitly:
+## Using AI
 
-```bash
-NMRS_REQUIRE_NETWORKMANAGER=1 \
-  cargo test --test integration_test --all-features \
-  networkmanager_ -- --ignored --test-threads=1
-```
-
-These tests create and delete a NetworkManager profile and register a temporary
-secret agent. The wired contract is intentionally available only when its
-separate capability and private interface are supplied. Prefer the Docker
-harness unless modifying the selected daemon is intentional.
-
-> [!NOTE]
->
-> This method only works on linux
+If you used AI, say how you used it in the PR. I will close PRs that are low-effort or purely LLM generated, and ones that don't disclose it. You should understand your change well enough to answer questions about it.
 
 ## License
 
-This project is dual-licensed under either of the following licenses:
-
-- [MIT License](https://github.com/freedesktop-rs/nmrs?tab=MIT-1-ov-file).
-- [Apache 2.0 License](https://github.com/freedesktop-rs/nmrs?tab=Apache-2.0-1-ov-file)
-
-By contributing, you agree that your contributions will be dual-licensed under the terms of both licenses.
+`nmrs` is dual-licensed under the [MIT](https://github.com/freedesktop-rs/nmrs?tab=MIT-1-ov-file) and [Apache 2.0](https://github.com/freedesktop-rs/nmrs?tab=Apache-2.0-1-ov-file) licenses. By contributing, you agree that your contributions are licensed under both.

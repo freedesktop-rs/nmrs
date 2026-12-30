@@ -6,80 +6,22 @@ This page describes the internal architecture of the nmrs library. Understanding
 
 ```
 src/
-├── lib.rs              # Crate root: re-exports, Result type alias, raw module
-├── api/                # Public API layer
-│   ├── mod.rs
-│   ├── network_manager.rs   # NetworkManager struct and methods
-│   ├── models/              # Data types (Device, Network, etc.)
-│   │   ├── mod.rs
-│   │   ├── device.rs
-│   │   ├── wifi.rs
-│   │   ├── vpn.rs
-│   │   ├── bluetooth.rs
-│   │   ├── config.rs
-│   │   ├── error.rs
-│   │   ├── connection_state.rs
-│   │   └── state_reason.rs
-│   ├── settings/            # Typed, editable saved-profile sections (nmrs::settings)
-│   │   ├── mod.rs               # TypedSettings trait, re-exports
-│   │   ├── profile.rs           # define_typed_profile!, loaded snapshot, patch diff
-│   │   ├── macros.rs            # Key extraction and insertion, string and int enums
-│   │   ├── error.rs             # Internal SettingsError, mapped to ConnectionError
-│   │   ├── common/              # connection, ipv4, ipv6, proxy
-│   │   ├── wifi/                # 802-11-wireless, 802-11-wireless-security, 802-1x
-│   │   ├── ethernet/            # 802-3-ethernet
-│   │   ├── wireguard.rs
-│   │   ├── vpn.rs               # vpn section and OpenVPN options
-│   │   ├── bluetooth.rs
-│   │   ├── bond.rs
-│   │   ├── bridge.rs
-│   │   ├── vlan.rs
-│   │   ├── mobile.rs            # gsm, cdma
-│   │   ├── fixtures.rs          # Saved profiles as NetworkManager returns them (tests only)
-│   │   └── tests.rs
-│   └── builders/            # Connection settings builders
-│       ├── mod.rs
-│       ├── connection_builder.rs
-│       ├── wifi.rs
-│       ├── wifi_builder.rs
-│       ├── vpn.rs
-│       ├── wireguard_builder.rs
-│       └── bluetooth.rs
-├── core/               # Business logic
-│   ├── mod.rs
-│   ├── connection.rs        # Wi-Fi/Ethernet connect/disconnect
-│   ├── connection_settings.rs  # Saved connection management
-│   ├── device.rs            # Device listing, Wi-Fi control
-│   ├── scan.rs              # Wi-Fi scanning
-│   ├── vpn.rs               # VPN connect/disconnect/list
-│   ├── bluetooth.rs         # Bluetooth connections
-│   └── state_wait.rs        # Wait for state transitions
-├── dbus/               # D-Bus proxy types
-│   ├── mod.rs
-│   ├── main_nm.rs           # NetworkManager proxy
-│   ├── device.rs            # Device proxy
-│   ├── wireless.rs          # Wireless device proxy
-│   ├── access_point.rs      # Access point proxy
-│   ├── active_connection.rs # Active connection proxy
-│   ├── wired.rs             # Wired device proxy
-│   └── bluetooth.rs         # Bluetooth device proxy
-├── monitoring/         # D-Bus signal monitoring
-│   ├── mod.rs
-│   ├── network.rs           # AP added/removed signals
-│   ├── device.rs            # Device state change signals
-│   ├── wifi.rs              # Current connection info
-│   ├── bluetooth.rs         # Bluetooth signals
-│   ├── info.rs              # Network detail retrieval
-│   └── transport.rs         # Signal transport
-├── types/              # Constants and registries
-│   ├── mod.rs
-│   ├── constants.rs         # NM device type codes
-│   └── device_type_registry.rs  # Device type capabilities
-└── util/               # Utilities
-    ├── mod.rs
-    ├── utils.rs             # Channel calculation, SSID decoding, etc.
-    └── validation.rs        # Input validation
+├── lib.rs          # Crate root: re-exports, Result alias, raw module
+├── api/            # Public API
+│   ├── network_manager.rs   # NetworkManager, the main entry point
+│   ├── wifi_scope.rs        # Wi-Fi operations on one interface
+│   ├── models/              # Public data types and ConnectionError
+│   ├── builders/            # Builders for new connections
+│   └── settings/            # Typed, editable saved profiles (nmrs::settings)
+├── agent/          # Secret agent: answers NetworkManager's credential requests
+├── core/           # The logic behind the public API: connect, scan, VPN, state waiting
+├── dbus/           # zbus proxies, roughly one file per D-Bus interface
+├── monitoring/     # D-Bus signals turned into events and callbacks
+├── types/          # Constants, timeouts and the device type registry
+└── util/           # Validation, certificate storage and helpers
 ```
+
+Only what `lib.rs` re-exports is public API.
 
 ## Layer Architecture
 
@@ -91,6 +33,7 @@ src/
 │  api/models/             ← Public data types              │
 │  api/builders/           ← Public connection builders     │
 │  api/settings/           ← Public typed profile sections  │
+│  agent/                  ← Public secret agent API       │
 │  lib.rs::raw             ← zbus / zvariant re-exports     │
 ├──────────────────────────────────────────────────────────┤
 │  core/                   ← Business logic (not public)    │
@@ -121,8 +64,16 @@ The `api` module defines the public interface:
 The `core` module contains the actual business logic:
 - `connection.rs` handles Wi-Fi/Ethernet connect/disconnect
 - `scan.rs` handles network scanning and listing
-- `vpn.rs` handles WireGuard VPN operations
+- `vpn.rs` handles WireGuard and OpenVPN connections
 - `state_wait.rs` uses D-Bus signals to wait for state transitions
+
+### Agent Layer
+
+The `agent` module registers a NetworkManager secret agent. NetworkManager calls it when it needs a password it doesn't have, and the application answers through a `SecretResponder`:
+- `builder.rs` registers the agent and returns its handle and request stream
+- `iface.rs` is the D-Bus object NetworkManager calls
+- `request.rs` defines the requests, responses and events
+- `reregister.rs` registers the agent again after NetworkManager restarts
 
 ### D-Bus Layer
 

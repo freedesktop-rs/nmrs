@@ -6,10 +6,12 @@ on:
       - master
     paths:
       - 'docs/**'
+      - 'CONTRIBUTING.md'
       - '.github/workflows/docs.yml'
   pull_request:
     paths:
       - 'docs/**'
+      - 'CONTRIBUTING.md'
   workflow_dispatch:
 
 permissions:
