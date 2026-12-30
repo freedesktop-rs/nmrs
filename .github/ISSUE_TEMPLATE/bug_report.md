@@ -14,5 +14,11 @@ assignees: ''
 <!--What is supposed to happen instead?-->
 
 
+**Versions**
+<!--`NetworkManager --version` prints the NetworkManager version.-->
+- nmrs:
+- NetworkManager:
+- Distro:
+
 **Additional context**
 <!--Add any other context about the problem here.-->
