@@ -1558,7 +1558,6 @@ async fn networkmanager_typed_settings_with_secrets_skips_settings_without_secre
     const PASSWORD: &str = "nmrs-eap-password";
 
     let nm = network_manager().await;
-    let ssid = format!("nmrs-eap-{}", Uuid::new_v4());
     let uuid = Uuid::new_v4();
     let uuid_string = uuid.to_string();
     let outcome = AssertUnwindSafe(async {
@@ -1567,7 +1566,7 @@ async fn networkmanager_typed_settings_with_secrets_skips_settings_without_secre
             .with_domain_suffix_match("example.com")
             .with_method(EapMethod::Peap)
             .with_phase2(Phase2::Mschapv2);
-        let mut settings = WifiConnectionBuilder::new(&ssid)
+        let mut settings = WifiConnectionBuilder::new("nmrs-eap")
             .try_wpa_eap(eap)
             .expect("the WPA-EAP options must be valid")
             .autoconnect(false)
