@@ -8,30 +8,30 @@
 //!
 //! # Three-stream model
 //!
-//! [`SecretAgentBuilder::register()`](crate::agent::SecretAgentBuilder::register)
+//! [`SecretAgentBuilder::register()`]
 //! returns a handle and three logical streams:
 //!
 //! 1. **Request stream** — the primary
 //!    [`mpsc::Receiver<SecretRequest>`](futures::channel::mpsc::Receiver)
 //!    returned alongside the handle. Each item is a credential prompt from
 //!    NetworkManager. Respond through the attached
-//!    [`SecretResponder`](crate::agent::SecretResponder).
+//!    [`SecretResponder`].
 //!
 //! 2. **Cancellation stream** — accessed via
-//!    [`SecretAgentHandle::cancellations()`](crate::agent::SecretAgentHandle::cancellations). Yields
-//!    [`CancelReason`](crate::agent::CancelReason) items when
+//!    [`SecretAgentHandle::cancellations()`]. Yields
+//!    [`CancelReason`] items when
 //!    NetworkManager aborts a pending request. The agent replies to
 //!    NetworkManager automatically; this stream exists so the consumer can
 //!    tear down any UI it may have shown.
 //!
 //! 3. **Store event stream** — accessed via
-//!    [`SecretAgentHandle::store_events()`](crate::agent::SecretAgentHandle::store_events). Yields
-//!    [`SecretStoreEvent`](crate::agent::SecretStoreEvent) items when
+//!    [`SecretAgentHandle::store_events()`]. Yields
+//!    [`SecretStoreEvent`] items when
 //!    NetworkManager asks the agent to save or delete persisted secrets.
 //!    Since `nmrs` delegates persistence to the consumer, these events are
 //!    optional and the agent always acknowledges them.
 //!
-//! [`SecretAgentHandle::next_event()`](crate::agent::SecretAgentHandle::next_event)
+//! [`SecretAgentHandle::next_event()`]
 //! waits on the cancellation, store, and re-registration streams at once, so
 //! a `select!` arm next to the request stream covers all three.
 //!
@@ -58,18 +58,18 @@
 //! `/org/freedesktop/NetworkManager/SecretAgent` path by default.
 //!
 //! GUI apps should register one long-lived agent during application or applet
-//! startup and keep the returned [`SecretAgentHandle`](crate::agent::SecretAgentHandle)
+//! startup and keep the returned [`SecretAgentHandle`]
 //! alive for the process lifetime. Dropping or unregistering the handle tears
 //! down the registration and closes the request stream.
 //!
 //! If NetworkManager restarts while the agent is running, call
-//! [`SecretAgentHandle::reregister()`](crate::agent::SecretAgentHandle::reregister)
+//! [`SecretAgentHandle::reregister()`]
 //! after detecting that NetworkManager is available again, or build the agent
 //! with
 //! [`with_auto_reregister(true)`](crate::agent::SecretAgentBuilder::with_auto_reregister)
 //! and follow
-//! [`SecretAgentHandle::registration_events()`](crate::agent::SecretAgentHandle::registration_events)
-//! or [`SecretAgentHandle::next_event()`](crate::agent::SecretAgentHandle::next_event).
+//! [`SecretAgentHandle::registration_events()`]
+//! or [`SecretAgentHandle::next_event()`].
 //!
 //! # Example
 //!

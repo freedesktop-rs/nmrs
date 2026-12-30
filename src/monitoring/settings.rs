@@ -54,18 +54,16 @@ async fn run_settings_events(
 
         let new_connection = settings.receive_new_connection().await?;
         streams.push(Box::pin(new_connection.map(|signal| {
-            signal.args().map_or_else(
-                |_| SettingsSignal::Unknown,
-                |args| SettingsSignal::Added(args.connection().clone()),
-            )
+            signal.args().map_or(SettingsSignal::Unknown, |args| {
+                SettingsSignal::Added(args.connection().clone())
+            })
         })));
 
         let connection_removed = settings.receive_connection_removed().await?;
         streams.push(Box::pin(connection_removed.map(|signal| {
-            signal.args().map_or_else(
-                |_| SettingsSignal::Unknown,
-                |args| SettingsSignal::Removed(args.connection().clone()),
-            )
+            signal.args().map_or(SettingsSignal::Unknown, |args| {
+                SettingsSignal::Removed(args.connection().clone())
+            })
         })));
 
         streams.push(Box::pin(
