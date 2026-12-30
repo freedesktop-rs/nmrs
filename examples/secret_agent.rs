@@ -37,8 +37,8 @@ async fn main() -> nmrs::Result<()> {
         println!("  Flags:   {:?}", req.flags);
 
         if !req.flags.contains(SecretAgentFlags::ALLOW_INTERACTION) {
-            println!("  → interaction not allowed, cancelling");
-            req.responder.cancel().await?;
+            println!("  → interaction not allowed, no secrets");
+            req.responder.no_secrets().await?;
         } else {
             match req.setting {
                 SecretSetting::WifiPsk { ref ssid } => {

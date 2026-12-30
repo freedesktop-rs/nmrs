@@ -1543,9 +1543,10 @@ impl NetworkManager {
     /// # Errors
     ///
     /// Returns [`ConnectionError::SavedConnectionNotFound`] if the UUID is absent,
-    /// or [`ConnectionError::DbusOperation`] if NetworkManager refuses the
-    /// request when the profile has no such setting, or when nothing is
-    /// stored for it and no agent answers (`AgentManager.NoSecrets`).
+    /// or [`ConnectionError::DbusOperation`] if `GetSecrets` fails: the profile
+    /// has no such setting, NetworkManager asks the agents for secrets and gets
+    /// none (`AgentManager.NoSecrets`), or an agent cancels the request
+    /// (`AgentManager.UserCanceled`).
     pub async fn get_saved_connection_secrets(
         &self,
         uuid: &str,
@@ -1598,8 +1599,8 @@ impl NetworkManager {
     /// # Errors
     ///
     /// As [`Self::settings`], plus [`ConnectionError::DbusOperation`] if
-    /// `GetSecrets` fails. A setting with nothing stored and no agent to ask
-    /// is left without secrets, not an error.
+    /// `GetSecrets` fails, like when an agent cancels the request. A setting
+    /// that loads without secrets is not an error.
     pub async fn settings_with_secrets<T: TypedSettings>(&self, uuid: &str) -> Result<T> {
         let raw = saved_profiles::get_saved_connection_raw_with_secrets(&self.conn, uuid).await?;
         T::from_raw_dict(raw)
