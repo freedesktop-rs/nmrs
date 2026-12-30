@@ -980,13 +980,17 @@ pub(crate) async fn get_saved_connection_secrets(
             source: e,
         })?;
 
-    proxy
-        .get_secrets(setting_name)
-        .await
-        .map_err(|e| ConnectionError::DbusOperation {
-            context: format!("GetSecrets failed for '{setting_name}'"),
-            source: e,
-        })
+    let mut secrets =
+        proxy
+            .get_secrets(setting_name)
+            .await
+            .map_err(|e| ConnectionError::DbusOperation {
+                context: format!("GetSecrets failed for '{setting_name}'"),
+                source: e,
+            })?;
+    // NM answers with the secrets of every setting in the profile.
+    secrets.retain(|name, _| name == setting_name);
+    Ok(secrets)
 }
 
 /// `GetSettings` with `GetSecrets` merged in for each setting in
@@ -1920,6 +1924,33 @@ mod tests {
             client.expect("p2p client connection"),
             peer.expect("p2p server connection"),
         )
+    }
+
+    /// NetworkManager answers `GetSecrets` with the secrets of every setting
+    /// in the profile.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reading_one_settings_secrets_leaves_out_the_others() {
+        let (conn, _peer) = connect_to_profile(|_| {
+            let mut secrets = eap_password();
+            secrets.insert(
+                "802-11-wireless-security".into(),
+                HashMap::from([("psk".to_string(), owned_str("passphrase"))]),
+            );
+            Ok(secrets)
+        })
+        .await;
+
+        let secrets = get_saved_connection_secrets(&conn, "uuid", "802-11-wireless-security")
+            .await
+            .expect("secrets read");
+
+        assert_eq!(
+            secrets,
+            HashMap::from([(
+                "802-11-wireless-security".to_string(),
+                HashMap::from([("psk".to_string(), owned_str("passphrase"))]),
+            )])
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -1539,6 +1539,7 @@ impl NetworkManager {
     /// (`Settings.Connection.GetSecrets`), like `wireguard`.
     ///
     /// Returns only secrets NetworkManager stores or a running agent holds.
+    /// Secrets of the profile's other settings are left out.
     ///
     /// # Errors
     ///
