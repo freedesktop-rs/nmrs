@@ -990,7 +990,8 @@ pub(crate) async fn get_saved_connection_secrets(
 }
 
 /// `GetSettings` with `GetSecrets` merged in for each setting in
-/// [`SECRET_KEYS`] the profile has. A setting with nothing stored is skipped.
+/// [`SECRET_KEYS`] the profile has. A setting that fails with `NoSecrets` is
+/// skipped; every other error, including a cancelled request, is returned.
 pub(crate) async fn get_saved_connection_raw_with_secrets(
     conn: &Connection,
     uuid: &str,
@@ -1020,10 +1021,10 @@ pub(crate) async fn get_saved_connection_raw_with_secrets(
         }
         let secrets = match proxy.get_secrets(setting_name).await {
             Ok(secrets) => secrets,
-            // NM asks the agents for a setting with nothing stored and fails
-            // like this when none answers.
+            // NM asks the agents when a setting has nothing stored or needs
+            // more, and fails like this when none answers.
             Err(zbus::Error::MethodError(name, _, _))
-                if is_no_secrets_error_name(name.as_str()) =>
+                if name.as_str() == "org.freedesktop.NetworkManager.AgentManager.NoSecrets" =>
             {
                 continue;
             }
@@ -1038,14 +1039,6 @@ pub(crate) async fn get_saved_connection_raw_with_secrets(
     }
 
     Ok(settings)
-}
-
-fn is_no_secrets_error_name(name: &str) -> bool {
-    matches!(
-        name,
-        "org.freedesktop.NetworkManager.AgentManager.NoSecrets"
-            | "org.freedesktop.NetworkManager.AgentManager.UserCanceled"
-    )
 }
 
 /// Merges a `GetSecrets` reply into `GetSettings` output.
@@ -1198,6 +1191,7 @@ pub(crate) async fn reload_saved_connections(conn: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::models::RawSettings;
     use zvariant::Str;
 
     fn path(suffix: u32) -> OwnedObjectPath {
@@ -1845,6 +1839,128 @@ mod tests {
                 ("key-mgmt".to_string(), owned_str("wpa-psk")),
                 ("psk".to_string(), owned_str("passphrase")),
             ])
+        );
+    }
+
+    #[derive(Debug, zbus::DBusError)]
+    #[zbus(prefix = "org.freedesktop.NetworkManager.AgentManager")]
+    enum AgentManagerDBusError {
+        NoSecrets(String),
+        UserCanceled(String),
+    }
+
+    struct FakeSettings;
+
+    #[zbus::interface(name = "org.freedesktop.NetworkManager.Settings")]
+    impl FakeSettings {
+        fn get_connection_by_uuid(&self, _uuid: &str) -> OwnedObjectPath {
+            path(1)
+        }
+    }
+
+    /// A WPA-EAP profile that answers `GetSecrets` through `secrets`.
+    struct FakeProfile {
+        secrets: fn(&str) -> std::result::Result<RawSettings, AgentManagerDBusError>,
+    }
+
+    #[zbus::interface(name = "org.freedesktop.NetworkManager.Settings.Connection")]
+    impl FakeProfile {
+        fn get_settings(&self) -> RawSettings {
+            HashMap::from([
+                (
+                    "802-11-wireless-security".to_string(),
+                    HashMap::from([("key-mgmt".to_string(), owned_str("wpa-eap"))]),
+                ),
+                (
+                    "802-1x".to_string(),
+                    HashMap::from([("identity".to_string(), owned_str("user"))]),
+                ),
+            ])
+        }
+
+        fn get_secrets(
+            &self,
+            setting_name: &str,
+        ) -> std::result::Result<RawSettings, AgentManagerDBusError> {
+            (self.secrets)(setting_name)
+        }
+    }
+
+    fn eap_password() -> RawSettings {
+        HashMap::from([(
+            "802-1x".to_string(),
+            HashMap::from([("password".to_string(), owned_str("eap password"))]),
+        )])
+    }
+
+    /// Connects to a private peer serving one [`FakeProfile`]. The second
+    /// connection is the peer, which has to outlive the calls.
+    async fn connect_to_profile(
+        secrets: fn(&str) -> std::result::Result<RawSettings, AgentManagerDBusError>,
+    ) -> (Connection, Connection) {
+        let (client_socket, peer_socket) =
+            std::os::unix::net::UnixStream::pair().expect("socketpair");
+        // Serving the objects at build time makes `build()` wait till the
+        // peer's object server is listening, so a call can't arrive before it.
+        let peer = zbus::connection::Builder::unix_stream(peer_socket)
+            .server(zbus::Guid::generate())
+            .expect("p2p server guid")
+            .p2p()
+            .serve_at("/org/freedesktop/NetworkManager/Settings", FakeSettings)
+            .expect("serving the settings object")
+            .serve_at(path(1), FakeProfile { secrets })
+            .expect("serving the profile object")
+            .build();
+        let client = zbus::connection::Builder::unix_stream(client_socket)
+            .p2p()
+            .method_timeout(std::time::Duration::from_secs(5))
+            .build();
+        let (peer, client) = futures::join!(peer, client);
+        (
+            client.expect("p2p client connection"),
+            peer.expect("p2p server connection"),
+        )
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_setting_without_secrets_does_not_fail_the_load() {
+        let (conn, _peer) = connect_to_profile(|setting_name| match setting_name {
+            "802-1x" => Ok(eap_password()),
+            _ => Err(AgentManagerDBusError::NoSecrets("No agents".into())),
+        })
+        .await;
+
+        let settings = get_saved_connection_raw_with_secrets(&conn, "uuid")
+            .await
+            .expect("profile loads");
+
+        assert_eq!(settings["802-1x"]["password"], owned_str("eap password"));
+        assert!(!settings["802-11-wireless-security"].contains_key("psk"));
+    }
+
+    /// Skipping a cancelled setting would load the profile without its secret,
+    /// and the next secret edit would delete it from NetworkManager.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_cancelled_secret_request_fails_the_load() {
+        let (conn, _peer) = connect_to_profile(|setting_name| match setting_name {
+            "802-1x" => Ok(eap_password()),
+            _ => Err(AgentManagerDBusError::UserCanceled("User canceled".into())),
+        })
+        .await;
+
+        let error = get_saved_connection_raw_with_secrets(&conn, "uuid")
+            .await
+            .expect_err("a cancelled request must not load the profile");
+
+        assert!(
+            matches!(
+                &error,
+                ConnectionError::DbusOperation {
+                    source: zbus::Error::MethodError(name, _, _),
+                    ..
+                } if name.as_str() == "org.freedesktop.NetworkManager.AgentManager.UserCanceled"
+            ),
+            "{error:?}"
         );
     }
 
