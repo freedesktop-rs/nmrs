@@ -3,6 +3,10 @@
 //! This crate provides a high-level async API for NetworkManager over D-Bus,
 //! enabling easy management of WiFi, Ethernet, and VPN connections on Linux.
 //!
+//! By default, nmrs uses the `zbus` defaults (async-io and the blocking API).
+//! To use Tokio for D-Bus I/O, disable default features and enable `tokio`.
+//! This requires a Tokio runtime with I/O enabled.
+//!
 //! # Quick Start
 //!
 //! ## WiFi Connection

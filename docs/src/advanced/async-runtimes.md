@@ -1,6 +1,6 @@
 # Async Runtime Support
 
-nmrs is built on async Rust and uses [`zbus`](https://docs.rs/zbus) for D-Bus communication. While the examples in this book use Tokio, nmrs works with any async runtime.
+nmrs is built on async Rust and uses [`zbus`](https://docs.rs/zbus) for D-Bus communication. By default, `zbus` uses `async-io`, so the examples below can use different runtimes.
 
 ## Tokio (Recommended)
 
@@ -25,6 +25,20 @@ Add to your `Cargo.toml`:
 nmrs = "3.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
+
+### Using Tokio for D-Bus I/O
+
+If your application already runs on Tokio, you can use it for D-Bus I/O too.
+Disable the default features to avoid pulling in `async-io` and the `zbus`
+blocking API. Use this dependency declaration in your Cargo manifest.
+
+```toml
+nmrs = { version = "3", default-features = false, features = ["tokio"] }
+```
+
+Cargo combines features across dependencies. If you depend on `zbus` directly,
+disable its defaults and enable `tokio` there too. Use `cargo tree -e features -i zbus`
+to check whether another dependency enables `async-io`.
 
 ### Single-Threaded Tokio
 
@@ -100,7 +114,7 @@ glib::MainContext::default().spawn_local(async {
 
 ## How It Works
 
-nmrs uses `zbus` for D-Bus communication, which itself uses an internal async runtime. When you call `NetworkManager::new().await`, zbus establishes a connection to the system D-Bus. This connection is runtime-agnostic — zbus handles the async I/O internally.
+When you call `NetworkManager::new().await`, `zbus` connects to the system bus. With the `tokio` feature, run this call and subsequent D-Bus operations inside a Tokio runtime with I/O enabled.
 
 The `NetworkManager` struct is `Clone` and `Send`, so you can share it across tasks regardless of which runtime you use.
 
