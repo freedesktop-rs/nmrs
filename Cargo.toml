@@ -15,7 +15,7 @@ include = ["src/**", "tests/**", "examples/**", "/README.md", "/LICENSE-*"]
 
 [dependencies]
 log = "0.4.35"
-zbus = "5.16.0"
+zbus = "5.19.2"
 zvariant = "5.15.2"
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.28"
@@ -96,4 +96,4 @@ path = "examples/settings_edit_ethernet_settings.rs"
 [dev-dependencies]
 serial_test = "4.0.1"
 tokio = { version = "1.55.1", features = ["test-util"] }
-zbus = { version = "5.16.0", features = ["p2p"] }
+zbus = { version = "5.19.2", features = ["p2p"] }
