@@ -5,6 +5,8 @@ All notable changes to the `nmrs` crate will be documented in this file.
 ## [Unreleased]
 ### Added
 
+- Opt into the Tokio backend for `zbus` with `default-features = false` and
+  `features = ["tokio"]`. ([#686](https://github.com/freedesktop-rs/nmrs/pull/686))
 - Bridges: `BridgeBuilder` and `BridgePortBuilder`, saved with `add_connection`.
   ([#630](https://github.com/freedesktop-rs/nmrs/pull/630))
 - `DeviceType::Bridge` and `Device::is_bridge()`.
