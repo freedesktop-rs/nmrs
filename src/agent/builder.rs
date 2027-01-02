@@ -607,8 +607,12 @@ mod tests {
     /// the first connection; the second stands in for the bus and answers
     /// anything it does not serve with a D-Bus error.
     async fn connection_pair() -> (Connection, Connection) {
-        let (agent_socket, peer_socket) =
-            std::os::unix::net::UnixStream::pair().expect("socketpair");
+        #[cfg(not(feature = "tokio"))]
+        use std::os::unix::net::UnixStream;
+        #[cfg(feature = "tokio")]
+        use tokio::net::UnixStream;
+
+        let (agent_socket, peer_socket) = UnixStream::pair().expect("socketpair");
         // Serving an interface at build time makes `build()` wait until the
         // peer's object server is listening, so a call can't arrive before it
         // subscribes and be dropped without a reply.

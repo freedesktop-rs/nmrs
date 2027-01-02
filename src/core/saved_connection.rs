@@ -1902,8 +1902,12 @@ mod tests {
     async fn connect_to_profile(
         secrets: fn(&str) -> std::result::Result<RawSettings, AgentManagerDBusError>,
     ) -> (Connection, Connection) {
-        let (client_socket, peer_socket) =
-            std::os::unix::net::UnixStream::pair().expect("socketpair");
+        #[cfg(not(feature = "tokio"))]
+        use std::os::unix::net::UnixStream;
+        #[cfg(feature = "tokio")]
+        use tokio::net::UnixStream;
+
+        let (client_socket, peer_socket) = UnixStream::pair().expect("socketpair");
         // Serving the objects at build time makes `build()` wait till the
         // peer's object server is listening, so a call can't arrive before it.
         let peer = zbus::connection::Builder::unix_stream(peer_socket)

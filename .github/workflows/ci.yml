@@ -73,7 +73,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-test-
 
-      - name: Run unit tests
+      - name: Run unit tests with the default zbus backend
+        run: cargo test --locked --lib --workspace
+
+      - name: Run unit tests with only the Tokio backend
+        run: cargo test --locked --lib --no-default-features --features tokio --workspace
+
+      - name: Run unit tests with all features
         run: cargo test --locked --lib --all-features --workspace
 
       - name: Run doc tests
